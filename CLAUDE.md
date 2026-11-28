@@ -300,9 +300,12 @@ la raccolta dati in `raccogliDatiExtraVerbale`, il ramo in
   (idempotente: `if not exists`, `drop policy if exists`…). Poi:
   - aggiunte non distruttive (colonne, tabelle, funzioni) → applicarle con il
     connettore Supabase (`apply_migration`) e verificare con una query;
-  - migrazioni con `drop` o sostituzioni → il connettore chiede una conferma
-    che in questa interfaccia non arriva all'utente: **dare direttamente il
-    testo SQL da incollare nel SQL Editor**, poi verificare.
+  - modifiche che non cancellano niente (`alter policy`, `alter table … add`,
+    `create or replace function`) → provare prima con il connettore
+    (`apply_migration`; `alter policy` il 28/11/2026 è passato) e verificare;
+  - migrazioni con `drop`/`delete` o se il connettore resta in attesa di una
+    conferma (in questa interfaccia non arriva all'utente) → **dare
+    direttamente il testo SQL da incollare nel SQL Editor**, poi verificare.
   - Se il connettore non è disponibile: dare il testo da incollare.
 - `cantiere_utenti.ruolo` è un enum: nelle policy confrontare `ruolo::text`
   (un valore enum appena aggiunto non è usabile nella stessa transazione,
