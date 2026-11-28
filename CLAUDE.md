@@ -56,12 +56,12 @@ materiali, collaudo e sicurezza (CSE). Utente: ingegnere DL italiano.
 - Ruolo per cantiere in `cantiere_utenti.ruolo` (enum `ruolo_cantiere`):
   `dl, do, rup, dt_impresa, committente, cse, collaudatore`.
 - `cantiere_utenti.anche_cse`: un DL/DO può svolgere **anche** il ruolo di CSE.
-- **Avvisi di controllo solo per DL, DO e RUP** (`vedeControlli(ruolo)`):
+- **Avvisi di controllo solo per DL, DO, RUP e committente** (`vedeControlli(ruolo)`):
   ritardi sul cronoprogramma e ODS di aumento manodopera (`boxRitardiHtml`,
   righe di ritardo nelle fasi, indicatori in dashboard), controllo subappalti
   (`boxSubappaltiHtml`, tabella limiti, righe di manodopera/avanzamento nelle
   ditte, «non comunicata» nel giornale, report ore). Mai all'impresa (né a
-  committente, CSE, collaudatore). Ogni nuovo avviso di controllo va dietro
+  CSE e collaudatore). Ogni nuovo avviso di controllo va dietro
   `vedeControlli()`.
 - Lato app: `ROLE_PERMS`, `can(p)`, `isCSE()`, `puoCreareVerbali()`,
   `puoGestireVerbale(tipo)`, `limitaTipiVerbale(prefix)`. La sicurezza vera è
