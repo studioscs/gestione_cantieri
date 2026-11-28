@@ -354,7 +354,7 @@ textarea.form-control{resize:vertical;min-height:80px}
 // ============================================================
 // Versione del file. Serve a verificare che su GitHub sia stato
 // caricato l'aggiornamento e che il browser non stia usando la cache.
-const APP_VERSIONE = '2026.11.28l';
+const APP_VERSIONE = '2026.11.28m';
 
 // ---- Smartphone: le tabelle larghe scorrono di lato dentro un riquadro,
 // cosi' la pagina resta della larghezza dello schermo ----
@@ -817,7 +817,13 @@ function testoRitardo(r){
 }
 // Riquadro rosso con le fasi in ritardo e l'invito a emettere l'ODS
 // per l'aumento della manodopera. sospesa = sospensione lavori in corso.
-function boxRitardiHtml(cantiereId, ritardi, sospesa, puoEmettere){
+// Avvisi di controllo (ritardi e ODS di aumento della manodopera, subappalti,
+// manodopera, lavorazioni non comunicate, note interne): li vedono solo
+// DL, DO e RUP, mai l'impresa (ne' committente, CSE, collaudatore).
+// ruolo: quello del cantiere a cui si riferisce l'avviso (default: corrente).
+function vedeControlli(ruolo){ const r = ruolo===undefined ? currentRole : ruolo; return r==='dl' || r==='do' || r==='rup'; }
+function boxRitardiHtml(cantiereId, ritardi, sospesa, puoEmettere, ruolo){
+  if(!vedeControlli(ruolo)) return '';
   if(!ritardi.length) return '';
   const max=6;
   return `<div class="alert alert-error" style="margin-bottom:16px;border-left:5px solid var(--red)">
@@ -1287,7 +1293,8 @@ function controlloSubappalti(c, ditte, giornale){
 }
 
 // Riquadro come quello dei ritardi: rosso se ci sono anomalie gravi
-function boxSubappaltiHtml(esito, conLink){
+function boxSubappaltiHtml(esito, conLink, ruolo){
+  if(!vedeControlli(ruolo)) return '';
   if(!esito || (!esito.problemi.length && !esito.costiMancanti)) return '';
   const gravi = esito.problemi.filter(p=>p.livello==='grave').length;
   const max = 8;
@@ -1361,6 +1368,7 @@ async function compilaManodoperaDaContratto(dittaId, valore){
 // manodopera confrontati con l'importo del subappalto/subaffidamento.
 // Serve a chiedere chiarimenti all'impresa appaltatrice.
 async function stampaReportSubappalto(dittaId){
+  if(!vedeControlli()) return;
   // finestra aperta subito al click: Safari blocca i popup aperti dopo un await
   const w = window.open('about:blank', '_blank');
   if(!w){ alert('Il browser ha bloccato la finestra. Consenti i popup per generare il report.'); return; }
@@ -2253,8 +2261,8 @@ async function renderDashboard(){
     const nr=ritardiPer[c.id]||0;
     html += `<tr><td><strong>${esc(c.codice_commessa||c.nome)}</strong></td>
       <td>${fmtEur(c.importo)}</td><td>${roleBadge(r.ruolo)}</td>
-      <td>${nr?`<span class="badge" style="background:var(--red);color:#fff">⚠️ ${nr} ${nr===1?'fase':'fasi'} in ritardo</span>`:'<span class="badge badge-green">In linea</span>'}
-        ${subPer[c.id]&&subPer[c.id].n?`<div style="margin-top:3px"><span class="badge" style="background:${subPer[c.id].gravi?'var(--red)':'#FFC107'};color:${subPer[c.id].gravi?'#fff':'#212529'}">${subPer[c.id].gravi?'⚠️':'🔶'} Subappalti: ${subPer[c.id].n} ${subPer[c.id].n===1?'segnalazione':'segnalazioni'}</span></div>`:''}</td>
+      <td>${!vedeControlli(r.ruolo)?'<span style="color:var(--muted)">—</span>':nr?`<span class="badge" style="background:var(--red);color:#fff">⚠️ ${nr} ${nr===1?'fase':'fasi'} in ritardo</span>`:'<span class="badge badge-green">In linea</span>'}
+        ${vedeControlli(r.ruolo)&&subPer[c.id]&&subPer[c.id].n?`<div style="margin-top:3px"><span class="badge" style="background:${subPer[c.id].gravi?'var(--red)':'#FFC107'};color:${subPer[c.id].gravi?'#fff':'#212529'}">${subPer[c.id].gravi?'⚠️':'🔶'} Subappalti: ${subPer[c.id].n} ${subPer[c.id].n===1?'segnalazione':'segnalazioni'}</span></div>`:''}</td>
       <td><button class="btn btn-secondary btn-sm" onclick="jumpToCantiere('${c.id}')">Apri →</button></td></tr>`;
   });
   html += `</tbody></table></div>`;
@@ -2306,8 +2314,8 @@ async function renderCantieri(){
         ${r.ruolo==='dl'||r.ruolo==='rup'?`<button class="btn btn-secondary btn-sm" onclick="openModalEditCantiere('${c.id}')">✏️</button>`:''}
         ${r.ruolo==='dl'?`<button class="btn btn-danger btn-sm" title="Elimina cantiere e tutti i dati collegati" onclick="openModalEliminaCantiere('${c.id}')">🗑️</button>`:''}
       </div></div>
-      ${boxRitardiHtml(c.id, ritardi, sospesa, !!(ROLE_PERMS[r.ruolo]||{}).ods)}
-      ${boxSubappaltiHtml(esitoSub, false)}
+      ${boxRitardiHtml(c.id, ritardi, sospesa, !!(ROLE_PERMS[r.ruolo]||{}).ods, r.ruolo)}
+      ${boxSubappaltiHtml(esitoSub, false, r.ruolo)}
       <div class="form-grid-3" style="gap:12px;margin-bottom:16px">
         <div><div class="form-label">CIG</div><div style="font-size:13px;font-weight:600">${esc(c.cig||'—')}</div></div>
         <div><div class="form-label">CUP</div><div style="font-size:13px;font-weight:600">${esc(c.cup||'—')}</div></div>
@@ -2357,7 +2365,7 @@ async function renderFasi(){
   const {data:sospAp} = await sb.from('sospensioni').select('tipo_evento').eq('cantiere_id',currentCantiere).is('data_ripresa',null);
   const sospesa = (sospAp||[]).some(s=>(s.tipo_evento||'sospensione')==='sospensione');
   html += boxRitardiHtml(currentCantiere, ritardi, sospesa, can('ods'));
-  const daCompletare = (allFasi||[]).filter(f=>problemiFase(f).length);
+  const daCompletare = can('write') ? (allFasi||[]).filter(f=>problemiFase(f).length) : [];
   if(daCompletare.length){
     html += `<div class="alert alert-warning" style="margin-bottom:16px;font-size:12px">
       <strong>📅 Cronoprogramma da completare — ${daCompletare.length} ${daCompletare.length===1?'fase':'fasi'}</strong>: ogni fase deve avere data di inizio e fine prevista e un importo stimato.
@@ -2369,14 +2377,14 @@ async function renderFasi(){
     const diff = totImporti-(parseFloat(c.importo)||0);
     html += `<div style="font-size:12px;color:var(--muted);margin-bottom:12px">Somma importi stimati delle macrofasi: <strong style="color:var(--text)">${fmtEur(totImporti)}</strong> su importo lavori ${fmtEur(c.importo)}${Math.abs(diff)>=1?` (${diff>0?'+':''}${fmtEur(diff)})`:' ✓'}</div>`;
   }
-  const rigaRitardo = f => { const r=ritardoFase(f,oggiF); return r?`<div style="color:var(--red);font-weight:700;font-size:12px;margin-top:4px">⚠️ ${testoRitardo(r)}</div>`:''; };
-  const rigaProblemi = f => { const p=problemiFase(f); return p.length?`<div style="color:#856404;font-size:11px;margin-top:2px">📅 ${p.join(', ')}</div>`:''; };
+  const rigaRitardo = f => { const r=vedeControlli()&&ritardoFase(f,oggiF); return r?`<div style="color:var(--red);font-weight:700;font-size:12px;margin-top:4px">⚠️ ${testoRitardo(r)}</div>`:''; };
+  const rigaProblemi = f => { const p=can('write')?problemiFase(f):[]; return p.length?`<div style="color:#856404;font-size:11px;margin-top:2px">📅 ${p.join(', ')}</div>`:''; };
 
   macro.forEach(f=>{
     const subs = (allFasi||[]).filter(s=>s.parent_id===f.id).sort((a,b)=>a.ordine-b.ordine);
     const ver = subs.filter(s=>s.stato==='verificata_dl').length;
     const perc = subs.length ? Math.round(ver/subs.length*100) : (f.stato==='verificata_dl'?100:f.stato==='in_corso'?50:0);
-    html += `<div class="fase-item"${ritardoFase(f,oggiF)?' style="border-left:4px solid var(--red)"':''}><div class="fase-header"><div>
+    html += `<div class="fase-item"${vedeControlli()&&ritardoFase(f,oggiF)?' style="border-left:4px solid var(--red)"':''}><div class="fase-header"><div>
       <div class="fase-name">${f.ordine}. ${esc(f.nome)}</div>
       <div class="fase-meta"><span>${fmtEur(f.importo)}</span><span>Prev: ${fmt(f.data_inizio_prev)} → ${fmt(f.data_fine_prev)}</span>
       ${f.data_inizio_eff?`<span style="color:var(--accent)">Eff: ${fmt(f.data_inizio_eff)} → ${f.data_fine_eff?fmt(f.data_fine_eff):'in corso'}</span>`:''}</div>
@@ -2558,7 +2566,7 @@ async function renderGiornale(){
         const dittaLabel = m.ditta_nome ? m.ditta_nome.replace(/^\[.*?\]\s*/,'') : '';
         const distLabel  = m.distacco ? ' <span style="color:#856404;font-size:9px">[dist.]</span>' : '';
         const dM = ditteMapGiorn[m.ditta_id];
-        const fuori = dM && dittaESub(dM) && m.lavorazione && !lavorazioneAutorizzata(m.lavorazione, dM);
+        const fuori = vedeControlli() && dM && dittaESub(dM) && m.lavorazione && !lavorazioneAutorizzata(m.lavorazione, dM);
         return '<div style="margin-bottom:2px;font-size:11px">'+
           '<strong>'+esc(m.figura||'')+'</strong> &times;'+( m.num||1)+(m.ore?' <span style="color:var(--muted);font-size:10px">'+esc(m.ore)+' h</span>':'')+distLabel+
           (dittaLabel?'<br><span style="color:var(--muted);font-size:10px">'+esc(dittaLabel)+'</span>':'')+
@@ -4087,7 +4095,7 @@ async function renderDitte(){
     esitoSubD = controlloSubappalti(c, ditte, giornD||[]);
     html += boxSubappaltiHtml(esitoSubD, false);
   }
-  html += tabellaLimitiSubHtml(c, ditte||[], esitoSubD && esitoSubD.perDitta);
+  if(vedeControlli()) html += tabellaLimitiSubHtml(c, ditte||[], esitoSubD && esitoSubD.perDitta);
   if(!limitiSubImpostati(c) && (ditte||[]).some(d=>d.tipo==='subappaltatrice') && (currentRole==='dl'||currentRole==='do'))
     html += `<div class="alert alert-warning" style="font-size:12px;margin-bottom:16px">📑 Non sono ancora indicati i <strong>limiti del subappalto concessi a contratto</strong>: inseriscili nella scheda del cantiere (Cantieri → ✏️) per la verifica automatica.</div>`;
   const tipoLabel = {appaltatrice:'Appaltatrice',subappaltatrice:'Subappaltatrice',subaffidataria:'Subaffidataria'};
@@ -4112,7 +4120,7 @@ async function renderDitte(){
       <td><code style="font-size:12px">${esc(d.piva||'—')}</code></td>
       <td><span class="badge ${tipoBadge[d.tipo]||'badge-grey'}">${tipoLabel[d.tipo]||d.tipo}</span></td>
       <td style="font-size:11px">${dittaESub(d) ? (()=>{
-        const r = esitoSubD && esitoSubD.perDitta[d.id];
+        const r = vedeControlli() ? (esitoSubD && esitoSubD.perDitta[d.id]) : null;
         const perc = r && r.perc!=null ? r.perc : null;
         const col = perc==null ? 'var(--muted)' : perc>1 ? 'var(--red)' : perc>=SOGLIA_AVVISO_SUB ? '#B8860B' : 'var(--green)';
         return `<div>${categorieDitta(d).map(x=>`<span class="badge badge-blue" style="margin-right:4px" title="${cseA(descrCategoriaSoa(x.categoria))}">${esc(x.categoria)}${categorieDitta(d).length>1?' '+fmtEur(x.importo):''}</span>`).join('')}<strong>${d.importo_affidato?fmtEur(d.importo_affidato):'<span style="color:var(--red)">importo mancante</span>'}</strong>${d.estremi_autorizzazione?` <span style="color:var(--muted)">— ${esc(d.estremi_autorizzazione)}</span>`:''}</div>
