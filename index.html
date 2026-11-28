@@ -354,7 +354,7 @@ textarea.form-control{resize:vertical;min-height:80px}
 // ============================================================
 // Versione del file. Serve a verificare che su GitHub sia stato
 // caricato l'aggiornamento e che il browser non stia usando la cache.
-const APP_VERSIONE = '2026.11.28m';
+const APP_VERSIONE = '2026.11.28n';
 
 // ---- Smartphone: le tabelle larghe scorrono di lato dentro un riquadro,
 // cosi' la pagina resta della larghezza dello schermo ----
@@ -819,9 +819,9 @@ function testoRitardo(r){
 // per l'aumento della manodopera. sospesa = sospensione lavori in corso.
 // Avvisi di controllo (ritardi e ODS di aumento della manodopera, subappalti,
 // manodopera, lavorazioni non comunicate, note interne): li vedono solo
-// DL, DO e RUP, mai l'impresa (ne' committente, CSE, collaudatore).
+// DL, DO, RUP e committente, mai l'impresa (ne' CSE, collaudatore).
 // ruolo: quello del cantiere a cui si riferisce l'avviso (default: corrente).
-function vedeControlli(ruolo){ const r = ruolo===undefined ? currentRole : ruolo; return r==='dl' || r==='do' || r==='rup'; }
+function vedeControlli(ruolo){ const r = ruolo===undefined ? currentRole : ruolo; return r==='dl' || r==='do' || r==='rup' || r==='committente'; }
 function boxRitardiHtml(cantiereId, ritardi, sospesa, puoEmettere, ruolo){
   if(!vedeControlli(ruolo)) return '';
   if(!ritardi.length) return '';
