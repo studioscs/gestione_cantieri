@@ -322,6 +322,7 @@ textarea.form-control{resize:vertical;min-height:80px}
         <div class="nav-item" onclick="showView('provecollaudo')" data-view="provecollaudo"><span class="nav-icon">🧪</span> Programma prove di collaudo</div>
         <div class="nav-item" onclick="showView('sal')" data-view="sal"><span class="nav-icon">💶</span> SAL</div>
         <div class="nav-item" onclick="showView('sospensioni')" data-view="sospensioni"><span class="nav-icon">⏸️</span> Sosp. e Proroghe</div>
+        <div class="nav-item" onclick="showView('riserve')" data-view="riserve"><span class="nav-icon">⚖️</span> Riserve</div>
         <div class="nav-item" onclick="showView('varianti')" data-view="varianti"><span class="nav-icon">📝</span> Varianti</div>
         <div class="nav-item" onclick="showView('ditte')" data-view="ditte"><span class="nav-icon">🏢</span> Ditte presenti</div>
         <div class="nav-item" onclick="showView('team')" data-view="team"><span class="nav-icon">👥</span> Team cantiere</div>
@@ -353,7 +354,7 @@ textarea.form-control{resize:vertical;min-height:80px}
 // ============================================================
 // Versione del file. Serve a verificare che su GitHub sia stato
 // caricato l'aggiornamento e che il browser non stia usando la cache.
-const APP_VERSIONE = '2026.11.28k';
+const APP_VERSIONE = '2026.11.28l';
 
 // ---- Smartphone: le tabelle larghe scorrono di lato dentro un riquadro,
 // cosi' la pagina resta della larghezza dello schermo ----
@@ -731,6 +732,7 @@ function selectCantiere(id, skipView){
   // Carica gli studi da mettere in carta intestata (non blocca la navigazione:
   // servono solo quando si genera un documento, molto dopo)
   caricaStudiIntestazione(id);
+  RISERVE_CANTIERE = []; if(id) caricaRiserve(id);
   if(id && !skipView) showView('cantieri');
 }
 
@@ -754,7 +756,7 @@ async function showView(view){
   document.querySelectorAll('.nav-item').forEach(el=>el.classList.toggle('active', el.dataset.view===view));
   const main = document.getElementById('mainContent');
   main.innerHTML = '<div class="loading"><div class="spinner"></div></div>';
-  const views = {dashboard:renderDashboard,cantieri:renderCantieri,fasi:renderFasi,sospensioni:renderSospensioni,varianti:renderVarianti,giornale:renderGiornale,ods:renderODS,comunicazioni:renderComunicazioni,verbali:renderVerbali,prelievi:renderPrelievi,materiali:renderMateriali,provecollaudo:()=>renderVerbali('programma_prove_collaudo'),liste:renderListe,sal:renderSAL,ditte:renderDitte,team:renderTeam,report:renderReport,studio:renderStudio,copia:renderCopia};
+  const views = {dashboard:renderDashboard,cantieri:renderCantieri,fasi:renderFasi,sospensioni:renderSospensioni,varianti:renderVarianti,giornale:renderGiornale,ods:renderODS,comunicazioni:renderComunicazioni,verbali:renderVerbali,prelievi:renderPrelievi,materiali:renderMateriali,provecollaudo:()=>renderVerbali('programma_prove_collaudo'),liste:renderListe,sal:renderSAL,ditte:renderDitte,team:renderTeam,report:renderReport,studio:renderStudio,copia:renderCopia,riserve:renderRiserve};
   try {
     const out = await views[view]();
     if(myToken !== _viewToken) return; // nel frattempo e' partita una navigazione piu' recente: non sovrascrivere
@@ -2714,6 +2716,7 @@ function openModalNuovaRegistrazioneData(data){
 
 async function renderODS(){
   if(!currentCantiere) return noCantiere();
+  await caricaRiserve();
   const c = getCantiereObj();
   let html = `<div class="section-header"><div><div class="page-title">Ordini di Servizio</div><div class="page-subtitle">${esc(c?.nome||'')}</div></div>
     ${can('ods')?`<button class="btn btn-primary" onclick="openModalNuovoODS()">+ Nuovo ODS</button>`:''}</div>
@@ -2725,7 +2728,7 @@ async function renderODS(){
     const firme = o.firme||[];
     html += `<div class="ods-card"><div class="ods-header"><div><div class="ods-numero">${esc(o.numero)} • ${fmt(o.data)}</div>
       <div class="ods-oggetto">${esc(o.oggetto)}</div></div>${odsStatoBadge(o.stato)}</div>
-      <div style="font-size:13px;color:var(--muted);background:var(--surface);padding:10px;border-radius:4px;line-height:1.6">${esc(o.corpo)}</div>
+      <div style="font-size:13px;color:var(--muted);background:var(--surface);padding:10px;border-radius:4px;line-height:1.6">${esc(o.corpo)}</div>${riserveBadgeHtml('ods', o.id)}
       <div class="firma-row">${firme.map(f=>`<div class="firma-chip ${(f.stato==='firmato'||f.stato==='presa_visione')?'signed':'pending'}">
         <span>${f.stato==='firmato'?'✅':f.stato==='presa_visione'?'👁️':'⏳'}</span><span>${esc(f.nome)}</span>
         <span style="opacity:0.7">${f.data?fmt(f.data):'in attesa'}</span></div>`).join('')}</div>
@@ -2780,10 +2783,359 @@ async function renderComunicazioni(){
 
 
 // ============================================================
+// RISERVE DELL'IMPRESA
+// Il DL copia le riserve inviate dall'impresa (iscritte su SAL, ODS,
+// verbali, sospensioni/riprese) e scrive le controdeduzioni (visibili a
+// tutti, impresa compresa). La relazione riservata al RUP sta in una
+// tabella a parte (riserve_relazioni) che vedono solo DL, DO e RUP.
+// I PDF non si archiviano: si generano e si firmano digitalmente.
+// ============================================================
+let RISERVE_CANTIERE = [];   // cache per i richiami negli elenchi e nei documenti
+const RISERVE_DOC_TIPI = {
+  sal:        'SAL / certificato di pagamento',
+  ods:        'Ordine di servizio',
+  verbale:    'Verbale',
+  sospensione:'Verbale di sospensione dei lavori',
+  ripresa:    'Verbale di ripresa dei lavori',
+  altro:      'Altro documento (registro di contabilità, conto finale…)'
+};
+const RISERVE_STATI = {
+  iscritta:    ['badge-yellow','Iscritta'],
+  controdedotta:['badge-blue','Controdedotta'],
+  accolta:     ['badge-green','Accolta'],
+  accolta_parz:['badge-green','Accolta in parte'],
+  respinta:    ['badge-red','Respinta'],
+  definita:    ['badge-grey','Definita (accordo bonario / transazione)'],
+  ritirata:    ['badge-grey','Rinunciata / ritirata']
+};
+function puoGestireRiserve(){ return currentRole==='dl' || currentRole==='do'; }
+function vedeRelazioneRiservata(){ return currentRole==='dl' || currentRole==='do' || currentRole==='rup'; }
+
+async function caricaRiserve(cid){
+  cid = cid || currentCantiere;
+  if(!cid){ RISERVE_CANTIERE=[]; return []; }
+  try{
+    const {data, error} = await sb.from('riserve').select('*').eq('cantiere_id',cid).order('numero',{ascending:true});
+    if(error) throw error;
+    RISERVE_CANTIERE = data||[];
+  }catch(e){ console.error('caricaRiserve', e); RISERVE_CANTIERE=[]; }
+  return RISERVE_CANTIERE;
+}
+function riserveDelDocumento(tipo, id){
+  if(!id) return [];
+  const tipi = Array.isArray(tipo) ? tipo : [tipo];
+  return (RISERVE_CANTIERE||[]).filter(r=>r.documento_id===id && tipi.includes(r.documento_tipo));
+}
+// richiamo negli elenchi (SAL, ODS, verbali, sospensioni)
+function riserveBadgeHtml(tipo, id){
+  const rr = riserveDelDocumento(tipo, id);
+  if(!rr.length) return '';
+  return `<div style="margin-top:6px;font-size:11px;background:#FFF3CD;border:1px solid #FFE08A;border-radius:4px;padding:4px 8px;cursor:pointer" onclick="showView('riserve')" title="Apri la sezione Riserve">⚖️ <strong>Riserve dell'impresa:</strong> ${rr.map(r=>'n. '+esc(r.numero)+(r.oggetto?' ('+esc(r.oggetto)+')':'')).join('; ')}</div>`;
+}
+// sezione «Riserve dell'impresa» nei documenti generati
+function riserveDocHtml(tipo, id){
+  const rr = riserveDelDocumento(tipo, id);
+  if(!rr.length) return '';
+  let h = '<div style="margin-top:18px;page-break-inside:avoid"><div style="font-weight:800;font-size:11.5px;color:#1F3864;text-transform:uppercase;letter-spacing:.04em;border-bottom:1.5px solid #1F3864;padding-bottom:3px;margin-bottom:6px">Riserve dell\'Impresa</div>';
+  rr.forEach(r=>{
+    h += '<div style="margin:6px 0 10px"><strong>Riserva n. '+esc(r.numero)+'</strong> iscritta il '+fmt(r.data)
+      + (r.oggetto?' &mdash; '+esc(r.oggetto):'') + (r.importo?' &mdash; importo richiesto '+fmtEur(r.importo):'')
+      + (r.testo?'<div style="white-space:pre-wrap;font-size:10.5px;border-left:2px solid #ADB5BD;padding:4px 8px;margin-top:4px">'+esc(r.testo)+'</div>':'')
+      + (r.controdeduzioni?'<div style="font-size:10px;color:#495057;margin-top:3px">Controdeduzioni del Direttore dei Lavori del '+fmt(r.data_controdeduzioni||'')+': trasmesse con documento separato.</div>':'')
+      + '</div>';
+  });
+  return h + '</div>';
+}
+function riservaTipoDaRecord(recordTable, titolo){
+  if(recordTable==='verbali') return 'verbale';
+  if(recordTable==='ods') return 'ods';
+  if(recordTable==='sospensioni') return /ripresa/i.test(titolo||'') ? 'ripresa' : 'sospensione';
+  return null;
+}
+
+async function renderRiserve(){
+  if(!currentCantiere) return noCantiere();
+  const c = getCantiereObj();
+  const riserve = await caricaRiserve();
+  let relazioni = {};
+  if(vedeRelazioneRiservata()){
+    const {data:rel} = await sb.from('riserve_relazioni').select('*').eq('cantiere_id',currentCantiere);
+    (rel||[]).forEach(x=>{ relazioni[x.riserva_id]=x; });
+  }
+  const tot = riserve.reduce((s,r)=>s+(Number(r.importo)||0),0);
+  const aperte = riserve.filter(r=>r.stato==='iscritta').length;
+  let html = `<div class="section-header"><div><div class="page-title">Riserve</div>
+    <div class="page-subtitle">${esc(c?.nome||'')} — riserve iscritte dall'impresa su SAL, ordini di servizio, verbali, sospensioni e riprese</div></div>
+    <div class="btn-group">
+      ${puoGestireRiserve()?`<button class="btn btn-primary" onclick="openModalRiserva()">+ Nuova riserva</button>`:''}
+      ${vedeRelazioneRiservata()&&Object.keys(relazioni).length?`<button class="btn btn-secondary" onclick="apriRelazioneRiservata(null)">🔒 Relazione riservata complessiva</button>`:''}
+    </div></div>
+  <div class="alert alert-info" style="font-size:12px">Il DL copia qui il testo delle riserve inviate dall'impresa: la riserva compare nel <strong>giornale dei lavori</strong> del giorno di iscrizione e nel documento su cui è iscritta (SAL, ODS, verbale…).
+    Le <strong>controdeduzioni</strong> del DL sono visibili a tutti, impresa compresa. La <strong>relazione riservata</strong> 🔒 la vedono solo DL, DO e RUP ed è da inviare al RUP.
+    I PDF non si archiviano: si generano e si firmano digitalmente.</div>`;
+  if(riserve.length){
+    html += `<div class="kpi-row" style="grid-template-columns:repeat(3,1fr)">
+      <div class="kpi"><div class="kpi-label">Riserve iscritte</div><div class="kpi-value">${riserve.length}</div></div>
+      <div class="kpi"><div class="kpi-label">Senza controdeduzioni</div><div class="kpi-value" style="color:${aperte?'var(--red)':'var(--green)'}">${aperte}</div></div>
+      <div class="kpi"><div class="kpi-label">Importo richiesto</div><div class="kpi-value" style="font-size:18px">${fmtEur(tot)}</div></div></div>`;
+  }
+  if(!riserve.length) return html + `<div class="empty"><div class="empty-icon">⚖️</div><h3>Nessuna riserva</h3><p>Le riserve iscritte dall'impresa compariranno qui.</p></div>`;
+  riserve.slice().reverse().forEach(r=>{
+    const [cls,lab] = RISERVE_STATI[r.stato] || ['badge-grey', r.stato||''];
+    const rel = relazioni[r.id];
+    html += `<div class="card" style="margin-bottom:12px">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap">
+        <div><div style="font-size:15px;font-weight:700;color:var(--primary)">⚖️ Riserva n. ${esc(r.numero)} ${r.oggetto?'— '+esc(r.oggetto):''}</div>
+          <div style="font-size:12px;color:var(--muted)">Iscritta il ${fmt(r.data)} su: <strong>${esc(r.documento_rif||RISERVE_DOC_TIPI[r.documento_tipo]||'')}</strong>${r.importo?` • importo richiesto <strong>${fmtEur(r.importo)}</strong>`:''}</div></div>
+        <span class="badge ${cls}">${lab}</span>
+      </div>
+      ${r.testo?`<details style="margin-top:10px"><summary style="cursor:pointer;font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em">Testo della riserva</summary>
+        <div style="font-size:13px;line-height:1.6;white-space:pre-wrap;background:var(--surface);padding:10px;border-radius:4px;border-left:3px solid #E0A800;margin-top:6px">${esc(r.testo)}</div></details>`:''}
+      <div style="margin-top:10px"><div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)">Controdeduzioni del DL ${r.data_controdeduzioni?'del '+fmt(r.data_controdeduzioni):''} <span style="font-weight:400;text-transform:none">(visibili a tutti)</span></div>
+        ${r.controdeduzioni?`<div style="font-size:13px;line-height:1.6;white-space:pre-wrap;background:var(--surface);padding:10px;border-radius:4px;border-left:3px solid var(--accent);margin-top:4px">${esc(r.controdeduzioni)}</div>`
+          :`<div style="font-size:12px;color:var(--red);margin-top:2px">Non ancora inserite.</div>`}</div>
+      ${vedeRelazioneRiservata()?`<div style="margin-top:10px;border:1px dashed #F5C6CB;background:#FFF5F5;border-radius:4px;padding:8px 10px">
+        <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#721C24">🔒 Relazione riservata al RUP ${rel&&rel.data?'del '+fmt(rel.data):''} <span style="font-weight:400;text-transform:none">(solo DL, DO e RUP)</span></div>
+        ${rel&&rel.testo?`<div style="font-size:13px;line-height:1.6;white-space:pre-wrap;margin-top:4px">${esc(rel.testo)}</div>`:`<div style="font-size:12px;color:var(--muted);margin-top:2px">Non ancora redatta.</div>`}</div>`:''}
+      <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;margin-top:10px">
+        ${r.controdeduzioni?`<button class="btn btn-secondary btn-sm" onclick="apriControdeduzioniRiserva('${r.id}')">📄 PDF controdeduzioni</button>`:''}
+        ${vedeRelazioneRiservata()&&rel&&rel.testo?`<button class="btn btn-secondary btn-sm" onclick="apriRelazioneRiservata('${r.id}')">🔒 PDF relazione riservata</button>`:''}
+        ${puoGestireRiserve()?`<button class="btn btn-secondary btn-sm" onclick="openModalRiserva('${r.id}')">✏️ Modifica</button>
+          <button class="btn btn-danger btn-sm" onclick="eliminaRiserva('${r.id}')">🗑️</button>`:''}
+      </div></div>`;
+  });
+  return html;
+}
+
+// elenco dei documenti del cantiere per il menu «documento su cui è iscritta»
+async function riserveDocumentiOpzioni(tipo, selId){
+  let righe = [];
+  try{
+    if(tipo==='sal'){
+      const {data} = await sb.from('sal').select('id,numero,data').eq('cantiere_id',currentCantiere).order('numero');
+      righe = (data||[]).map(s=>[s.id, 'SAL n. '+s.numero+(s.data?' del '+fmt(s.data):'')]);
+    } else if(tipo==='ods'){
+      const {data} = await sb.from('ods').select('id,numero,data,oggetto').eq('cantiere_id',currentCantiere).order('data');
+      righe = (data||[]).map(o=>[o.id, 'Ordine di servizio n. '+(o.numero||'')+(o.data?' del '+fmt(o.data):'')+(o.oggetto?' — '+o.oggetto:'')]);
+    } else if(tipo==='verbale'){
+      const {data} = await sb.from('verbali').select('id,numero,data,oggetto,tipo').eq('cantiere_id',currentCantiere).order('data');
+      righe = (data||[]).map(v=>[v.id, 'Verbale'+(v.numero?' n. '+v.numero:'')+(v.data?' del '+fmt(v.data):'')+(v.oggetto?' — '+v.oggetto:' — '+String(v.tipo||'').replace(/_/g,' '))]);
+    } else if(tipo==='sospensione' || tipo==='ripresa'){
+      const {data} = await sb.from('sospensioni').select('id,data,data_ripresa,tipo_evento,motivo').eq('cantiere_id',currentCantiere).order('data');
+      righe = (data||[]).filter(s=>s.tipo_evento!=='proroga' && (tipo==='sospensione' || s.data_ripresa))
+        .map(s=>[s.id, (tipo==='ripresa'?'Verbale di ripresa dei lavori del '+fmt(s.data_ripresa):'Verbale di sospensione dei lavori del '+fmt(s.data))]);
+    }
+  }catch(e){ console.error('riserveDocumentiOpzioni', e); }
+  if(!righe.length) return '<option value="">— nessun documento di questo tipo nel cantiere —</option>';
+  return '<option value="">— scegli —</option>' + righe.map(([id,l])=>`<option value="${id}" ${id===selId?'selected':''}>${esc(l)}</option>`).join('');
+}
+async function riservaCambiaTipoDoc(selId){
+  const tipo = document.getElementById('ris_doctipo')?.value;
+  const sel = document.getElementById('ris_docid'), boxAltro = document.getElementById('ris_altro_box'), boxSel = document.getElementById('ris_docsel_box');
+  if(!sel) return;
+  if(tipo==='altro'){ boxSel.style.display='none'; boxAltro.style.display=''; return; }
+  boxSel.style.display=''; boxAltro.style.display='none';
+  sel.innerHTML = '<option>…</option>';
+  sel.innerHTML = await riserveDocumentiOpzioni(tipo, selId);
+}
+
+async function openModalRiserva(id){
+  if(!puoGestireRiserve()) return;
+  let r = {}, rel = {};
+  if(id){
+    const {data} = await sb.from('riserve').select('*').eq('id',id).single(); r = data||{};
+    const {data:rl} = await sb.from('riserve_relazioni').select('*').eq('riserva_id',id).maybeSingle(); rel = rl||{};
+  } else {
+    await caricaRiserve();
+    r = {numero: (RISERVE_CANTIERE.reduce((m,x)=>Math.max(m, Number(x.numero)||0),0))+1, data: today(), documento_tipo:'sal', stato:'iscritta'};
+  }
+  const tipoDoc = r.documento_tipo || 'sal';
+  openModal(id?`Riserva n. ${esc(r.numero)}`:'Nuova riserva', `
+    <div class="form-grid">
+      <div class="form-group"><label class="form-label">Numero</label><input class="form-control" type="number" min="1" id="ris_num" value="${esc(r.numero||'')}"></div>
+      <div class="form-group"><label class="form-label">Data di iscrizione *</label><input class="form-control" type="date" id="ris_data" value="${esc(r.data||today())}">
+        <div class="form-hint">La riserva viene annotata nel giornale dei lavori di questo giorno.</div></div>
+      <div class="form-group"><label class="form-label">Iscritta su</label>
+        <select class="form-control" id="ris_doctipo" onchange="riservaCambiaTipoDoc()">${Object.entries(RISERVE_DOC_TIPI).map(([k,l])=>`<option value="${k}" ${k===tipoDoc?'selected':''}>${esc(l)}</option>`).join('')}</select></div>
+      <div class="form-group" id="ris_docsel_box"><label class="form-label">Documento</label><select class="form-control" id="ris_docid"><option>…</option></select></div>
+      <div class="form-group span-2" id="ris_altro_box" style="display:none"><label class="form-label">Riferimento del documento</label>
+        <input class="form-control" id="ris_altro" value="${cseA(r.documento_tipo==='altro'?(r.documento_rif||''):'')}" placeholder="es. Registro di contabilità — firma del 30/11/2026"></div>
+      <div class="form-group span-2"><label class="form-label">Oggetto della riserva</label><input class="form-control" id="ris_ogg" value="${cseA(r.oggetto||'')}" placeholder="es. Maggiori oneri per andamento anomalo dei lavori"></div>
+      <div class="form-group"><label class="form-label">Importo richiesto (€)</label><input class="form-control" type="number" step="0.01" id="ris_imp" value="${r.importo!=null?esc(r.importo):''}" placeholder="facoltativo"></div>
+      <div class="form-group"><label class="form-label">Stato</label><select class="form-control" id="ris_stato">${Object.entries(RISERVE_STATI).map(([k,[,l]])=>`<option value="${k}" ${k===(r.stato||'iscritta')?'selected':''}>${esc(l)}</option>`).join('')}</select></div>
+      <div class="form-group span-2"><label class="form-label">Testo della riserva (copiato da quello inviato dall'impresa)</label>
+        <textarea class="form-control" id="ris_testo" rows="8" placeholder="Incolla qui il testo della riserva">${esc(r.testo||'')}</textarea></div>
+    </div>
+    <div style="font-weight:700;color:var(--primary);font-size:13px;border-top:2px solid var(--primary);padding-top:10px;margin-top:14px">Controdeduzioni del Direttore dei Lavori <span style="font-weight:400;font-size:11px;color:var(--muted)">— visibili a tutti, impresa compresa</span></div>
+    <div class="form-grid" style="margin-top:6px">
+      <div class="form-group span-2"><textarea class="form-control" id="ris_contro" rows="7" placeholder="Incolla qui le controdeduzioni del DL">${esc(r.controdeduzioni||'')}</textarea></div>
+      <div class="form-group"><label class="form-label">Data delle controdeduzioni</label><input class="form-control" type="date" id="ris_contro_data" value="${esc(r.data_controdeduzioni||'')}">
+        <div class="form-hint">Anche le controdeduzioni vengono annotate nel giornale dei lavori.</div></div>
+    </div>
+    <div style="font-weight:700;color:#721C24;font-size:13px;border-top:2px solid #F5C6CB;padding-top:10px;margin-top:14px">🔒 Relazione riservata al RUP <span style="font-weight:400;font-size:11px;color:var(--muted)">— la vedono solo DL, DO e RUP; non va nel giornale</span></div>
+    <div class="form-grid" style="margin-top:6px">
+      <div class="form-group span-2"><textarea class="form-control" id="ris_rel" rows="7" placeholder="Incolla qui la relazione riservata">${esc(rel.testo||'')}</textarea></div>
+      <div class="form-group"><label class="form-label">Data della relazione</label><input class="form-control" type="date" id="ris_rel_data" value="${esc(rel.data||'')}"></div>
+    </div>
+    <div class="form-actions"><button class="btn btn-secondary" onclick="closeModal()">Annulla</button>
+      <button class="btn btn-primary" id="ris_salva" onclick="salvaRiserva(${id?`'${id}'`:'null'})">Salva</button></div>`);
+  await riservaCambiaTipoDoc(r.documento_id||null);
+}
+
+async function salvaRiserva(id){
+  const g = k => (document.getElementById(k)?.value||'').trim();
+  const data = g('ris_data');
+  if(!data){ alert('Indica la data di iscrizione della riserva.'); return; }
+  const tipo = g('ris_doctipo') || 'altro';
+  const selDoc = document.getElementById('ris_docid');
+  const docId = tipo==='altro' ? null : (g('ris_docid')||null);
+  const docRif = tipo==='altro' ? (g('ris_altro')||RISERVE_DOC_TIPI.altro)
+    : (docId && selDoc ? selDoc.options[selDoc.selectedIndex].text : RISERVE_DOC_TIPI[tipo]);
+  const contro = g('ris_contro');
+  let stato = g('ris_stato') || 'iscritta';
+  if(contro && stato==='iscritta') stato = 'controdedotta';
+  const rec = {
+    cantiere_id: currentCantiere, numero: parseInt(g('ris_num'),10)||null, data,
+    documento_tipo: tipo, documento_id: docId, documento_rif: docRif,
+    oggetto: g('ris_ogg')||null, importo: g('ris_imp')!=='' ? Number(g('ris_imp')) : null,
+    testo: g('ris_testo')||null, controdeduzioni: contro||null,
+    data_controdeduzioni: g('ris_contro_data') || (contro ? today() : null),
+    stato, updated_at: new Date().toISOString()
+  };
+  const btn = document.getElementById('ris_salva'); if(btn) btn.disabled = true;
+  let prima = null;
+  if(id){ const {data:p} = await sb.from('riserve').select('controdeduzioni,data_controdeduzioni').eq('id',id).single(); prima = p; }
+  const q = id ? sb.from('riserve').update(rec).eq('id',id).select('id') : sb.from('riserve').insert({...rec, created_by: currentUser.id}).select('id');
+  const {data:salvata, error} = await q;
+  if(error || !salvata || !salvata.length){ if(btn) btn.disabled=false; alert('Riserva non salvata: '+(error?.message||'permesso negato')); return; }
+  const rid = salvata[0].id;
+  // relazione riservata (tabella separata, visibile solo a DL/DO/RUP)
+  const relTesto = g('ris_rel'), relData = g('ris_rel_data') || (relTesto ? today() : null);
+  const {data:relEs} = await sb.from('riserve_relazioni').select('id').eq('riserva_id',rid).maybeSingle();
+  let erroreRel = null;
+  if(relTesto){
+    const r2 = relEs
+      ? await sb.from('riserve_relazioni').update({testo:relTesto, data:relData, updated_at:new Date().toISOString()}).eq('id',relEs.id)
+      : await sb.from('riserve_relazioni').insert({cantiere_id:currentCantiere, riserva_id:rid, testo:relTesto, data:relData, created_by:currentUser.id});
+    erroreRel = r2.error;
+  } else if(relEs){
+    erroreRel = (await sb.from('riserve_relazioni').delete().eq('id',relEs.id)).error;
+  }
+  // annotazioni nel giornale dei lavori (mai la relazione riservata)
+  const ogg = rec.oggetto ? ' — «'+rec.oggetto+'»' : '';
+  if(!id){
+    await annotaGiornale(data, `[RISERVA] L'Impresa ha iscritto la riserva n. ${rec.numero||''} su: ${docRif}${ogg}${rec.importo?' — importo richiesto '+fmtEur(rec.importo):''}.`);
+  }
+  if(contro && (!prima || !prima.controdeduzioni || prima.data_controdeduzioni!==rec.data_controdeduzioni)){
+    await annotaGiornale(rec.data_controdeduzioni, `[RISERVA] Controdeduzioni del Direttore dei Lavori alla riserva n. ${rec.numero||''}${ogg}.`);
+  }
+  closeModal();
+  if(erroreRel) alert('Riserva salvata, ma la relazione riservata no: '+erroreRel.message);
+  showView('riserve');
+}
+
+async function eliminaRiserva(id){
+  const r = (RISERVE_CANTIERE||[]).find(x=>x.id===id);
+  openModal('Elimina riserva', `<p style="font-size:13px">Eliminare la <strong>riserva n. ${esc(r?.numero||'')}</strong>${r?.oggetto?' — '+esc(r.oggetto):''}, con le controdeduzioni e la relazione riservata?</p>
+    <p style="font-size:12px;color:var(--muted)">Le annotazioni già scritte nel giornale dei lavori restano.</p>
+    <div class="form-actions"><button class="btn btn-secondary" onclick="closeModal()">Annulla</button>
+    <button class="btn btn-danger" onclick="eliminaRiservaConferma('${id}')">Elimina</button></div>`);
+}
+async function eliminaRiservaConferma(id){
+  const {data, error} = await sb.from('riserve').delete().eq('id',id).select('id');
+  closeModal();
+  if(error || !data || !data.length){ alert('Riserva non eliminata: '+(error?.message||'permesso negato')); return; }
+  showView('riserve');
+}
+
+async function datiBaseDocRiserva(){
+  const c = getCantiereObj();
+  const team = await getTeamRoster(currentCantiere);
+  const {data:ditte} = await sb.from('ditte').select('nome,tipo,pec').eq('cantiere_id',currentCantiere);
+  const app = (ditte||[]).find(d=>d.tipo==='appaltatrice');
+  return {c, team, impresa: app?.nome||'', impresaPec: app?.pec||''};
+}
+const RISERVE_BOX = 'white-space:pre-wrap;border-left:3px solid #ADB5BD;background:#F8F9FA;padding:8px 10px;margin:4px 0 12px;font-size:11px;line-height:1.55';
+const RISERVE_H = 'font-weight:800;font-size:11.5px;color:#1F3864;text-transform:uppercase;letter-spacing:.04em;margin:14px 0 4px';
+
+async function apriControdeduzioniRiserva(id){
+  const w = window.open('about:blank','_blank');
+  try{
+    const {data:r, error} = await sb.from('riserve').select('*').eq('id',id).single();
+    if(error||!r){ w&&w.close(); alert('Riserva non trovata'); return; }
+    const {c, team, impresa, impresaPec} = await datiBaseDocRiserva();
+    const dataDoc = r.data_controdeduzioni || today();
+    let corpo = (impresa?`<p><strong>Spett.le Impresa ${esc(impresa)}</strong>${impresaPec?'<br>'+esc(impresaPec):''}</p>`:'')
+      + `<p>Il sottoscritto <strong>${esc(team.dl?.nome||'')}</strong>, nella sua qualità di Direttore dei Lavori per le opere in premessa, esaminata la riserva n. <strong>${esc(r.numero)}</strong> iscritta dall'Impresa il ${fmt(r.data)} su: ${esc(r.documento_rif||'')}${r.importo?', per un importo richiesto di '+fmtEur(r.importo):''}, formula le seguenti controdeduzioni.</p>`
+      + `<div style="${RISERVE_H}">Riserva dell'Impresa</div><div style="${RISERVE_BOX}">${esc(r.testo||'')}</div>`
+      + `<div style="${RISERVE_H}">Controdeduzioni del Direttore dei Lavori</div><div style="white-space:pre-wrap;line-height:1.6">${esc(r.controdeduzioni||'')}</div>`;
+    apriDocumentoFirmabile({
+      titolo: 'Controdeduzioni del Direttore dei Lavori alla riserva n. '+(r.numero||''),
+      normativa: 'd.lgs. 36/2023 — All. II.14',
+      comune: comuneCantiere(c), provincia: '',
+      metaRows: [['OGGETTO', esc(c?.descrizione||c?.nome||'')], ['IMPRESA', esc(impresa)], ['R.U.P.', esc(team.rup?.nome||'')], rigaContratto(c),
+        ['RISERVA N.', esc(String(r.numero||''))+(r.oggetto?' — '+esc(r.oggetto):'')], ['ISCRITTA SU', esc(r.documento_rif||'')+' — il '+fmt(r.data)]],
+      corpoHtml: corpo,
+      luogo: luogoCantiere(c) || c?.nome || '',
+      dataDoc,
+      fileName: nomeFileVerbale(c, dataDoc, 'CONTRODED_RIS', String(r.numero||'')),
+      firmatari: [{nome: team.dl?.nome||'', ruolo:'Il Direttore dei Lavori'}],
+      notaFinale: odsDicituraFirmaDigitale(),
+      firmaDigitale: true,
+      recordTable: null, recordId: null,
+      existingWindow: w
+    });
+  }catch(e){ console.error('apriControdeduzioniRiserva', e); try{w.close();}catch(e2){} alert('Errore: '+(e?.message||e)); }
+}
+
+// id = una riserva; null = relazione complessiva su tutte le riserve che ne hanno una
+async function apriRelazioneRiservata(id){
+  if(!vedeRelazioneRiservata()) return;
+  const w = window.open('about:blank','_blank');
+  try{
+    const riserve = await caricaRiserve();
+    const {data:rel} = await sb.from('riserve_relazioni').select('*').eq('cantiere_id',currentCantiere);
+    const relMap = {}; (rel||[]).forEach(x=>{ relMap[x.riserva_id]=x; });
+    const scelte = riserve.filter(r=>(id ? r.id===id : true) && relMap[r.id] && relMap[r.id].testo);
+    if(!scelte.length){ w&&w.close(); alert('Nessuna relazione riservata da stampare.'); return; }
+    const {c, team, impresa} = await datiBaseDocRiserva();
+    const dataDoc = id ? (relMap[id].data || today()) : today();
+    let corpo = `<p><strong>Al Responsabile Unico del Progetto</strong><br>${esc(team.rup?.nome||'')}</p>
+      <p style="color:#721C24;font-weight:800;letter-spacing:.08em">RISERVATA</p>
+      <p>Il sottoscritto <strong>${esc(team.dl?.nome||'')}</strong>, nella sua qualità di Direttore dei Lavori per le opere in premessa, trasmette la propria relazione riservata sulle riserve iscritte dall'Impresa ${esc(impresa)}${scelte.length>1?' ('+scelte.length+' riserve, importo complessivo richiesto '+fmtEur(scelte.reduce((s,r)=>s+(Number(r.importo)||0),0))+')':''}.</p>`;
+    scelte.forEach(r=>{
+      corpo += `<div style="page-break-inside:avoid;margin-top:16px;border-top:1.5px solid #1F3864;padding-top:6px">
+        <div style="font-weight:800;color:#1F3864">Riserva n. ${esc(r.numero)}${r.oggetto?' — '+esc(r.oggetto):''}</div>
+        <div style="font-size:10.5px;color:#495057">Iscritta il ${fmt(r.data)} su: ${esc(r.documento_rif||'')}${r.importo?' — importo richiesto '+fmtEur(r.importo):''}</div>
+        <div style="${RISERVE_H}">Sintesi della riserva</div><div style="${RISERVE_BOX}">${esc(r.testo||'')}</div>
+        ${r.controdeduzioni?`<div style="${RISERVE_H}">Controdeduzioni del DL${r.data_controdeduzioni?' del '+fmt(r.data_controdeduzioni):''}</div><div style="${RISERVE_BOX}">${esc(r.controdeduzioni)}</div>`:''}
+        <div style="${RISERVE_H}">Valutazioni riservate del Direttore dei Lavori</div><div style="white-space:pre-wrap;line-height:1.6">${esc(relMap[r.id].testo)}</div></div>`;
+    });
+    const codice = id ? 'REL_RIS' : 'REL_RIS_TUTTE';
+    apriDocumentoFirmabile({
+      titolo: 'Relazione riservata del Direttore dei Lavori sulle riserve'+(id?' — riserva n. '+(scelte[0].numero||''):''),
+      normativa: 'd.lgs. 36/2023 — All. II.14',
+      comune: comuneCantiere(c), provincia: '',
+      metaRows: [['OGGETTO', esc(c?.descrizione||c?.nome||'')], ['IMPRESA', esc(impresa)], ['R.U.P.', esc(team.rup?.nome||'')], rigaContratto(c)],
+      corpoHtml: corpo,
+      luogo: luogoCantiere(c) || c?.nome || '',
+      dataDoc,
+      fileName: nomeFileVerbale(c, dataDoc, codice, id?String(scelte[0].numero||''):''),
+      firmatari: [{nome: team.dl?.nome||'', ruolo:'Il Direttore dei Lavori'}],
+      notaFinale: odsDicituraFirmaDigitale(),
+      firmaDigitale: true,
+      recordTable: null, recordId: null,
+      existingWindow: w
+    });
+  }catch(e){ console.error('apriRelazioneRiservata', e); try{w.close();}catch(e2){} alert('Errore: '+(e?.message||e)); }
+}
+
+// ============================================================
 // SOSPENSIONI E RIPRESE LAVORI
 // ============================================================
 async function renderSospensioni(){
   if(!currentCantiere) return noCantiere();
+  await caricaRiserve();
   const c = getCantiereObj();
 
   let html = `<div class="section-header">
@@ -2855,7 +3207,7 @@ async function renderSospensioni(){
         return nf
           ? `<div style="margin-top:3px"><span class="badge-firmato">&#10003; FIRMATO &mdash; ${nf} firm${nf===1?'a':'e'}</span></div>`
           : `<div style="margin-top:3px"><span class="badge-firmato pending">Generato</span></div>`; })()}</td>
-      <td style="font-size:11px;max-width:180px">${dettaglio}</td>
+      <td style="font-size:11px;max-width:180px">${dettaglio}${riserveBadgeHtml(['sospensione','ripresa'], s.id)}</td>
       <td>${dataRip}</td>
       <td style="text-align:center">${giorni}${s.tipo_sospensione==='parziale'&&s.giorni_calendario?'<div style="font-size:10px;color:var(--muted)">'+s.giorni_calendario+' gg cal.</div>':''}</td>
       <td>${s.nuova_fine_lavori?fmt(s.nuova_fine_lavori):'—'}</td>
@@ -4569,6 +4921,7 @@ function tornaAiVerbali(){ showView(VISTA_VERBALI); }
 // soloTipo: sezione dedicata a un solo tipo (es. programma prove di collaudo)
 async function renderVerbali(soloTipo){
   if(!currentCantiere) return noCantiere();
+  await caricaRiserve();
   const c = getCantiereObj();
   VISTA_VERBALI = soloTipo==='programma_prove_collaudo' ? 'provecollaudo' : 'verbali';
 
@@ -4635,7 +4988,7 @@ async function renderVerbali(soloTipo){
               <div style="font-size:12px;color:var(--muted)">📅 ${fmt(v.data)} ${v.numero?'• N. '+esc(v.numero):''} ${v.redattore?'• '+esc(v.redattore):''}</div>
             </div>
           </div>
-          ${v.oggetto?`<div style="font-size:13px;font-weight:600;margin-top:6px">${esc(v.oggetto)}</div>`:''}
+          ${v.oggetto?`<div style="font-size:13px;font-weight:600;margin-top:6px">${esc(v.oggetto)}</div>`:''}${riserveBadgeHtml('verbale', v.id)}
         </div>
         <div class="btn-group">
           ${puoGestireVerbale(v.tipo)?`<button class="btn btn-secondary btn-sm" onclick="apriVerbaleFirmabile('${v.id}')">🖨️ Genera PDF firmabile</button>`:''}
@@ -5726,6 +6079,7 @@ function salLordoProgressivo(sals){
 
 async function renderSAL(){
   if(!currentCantiere) return noCantiere();
+  await caricaRiserve();
   const c = getCantiereObj();
 
   // impresa vede i SAL in sola lettura
@@ -5772,7 +6126,7 @@ async function renderSAL(){
   sals.forEach(s=>{
     const [cls,label] = statoSAL[s.stato] || ['badge-grey', s.stato];
     html += `<tr>
-      <td><strong>SAL n. ${s.numero}</strong><div style="font-size:11px;color:var(--muted)">${fmt(s.data)}</div></td>
+      <td><strong>SAL n. ${s.numero}</strong><div style="font-size:11px;color:var(--muted)">${fmt(s.data)}</div>${riserveBadgeHtml('sal', s.id)}</td>
       <td style="font-size:12px">${fmt(s.periodo_dal)} →<br>${fmt(s.periodo_al)}</td>
       <td><strong>${fmtEur((s.importo_lavori||0)+(s.importo_sicurezza||0))}</strong><div style="font-size:10px;color:var(--muted)">Lav: ${fmtEur(s.importo_lavori)} + Sic: ${fmtEur(s.importo_sicurezza)}</div><div style="font-size:10px;color:var(--muted)">Totale lavorazioni eseguite al lordo delle detrazioni</div></td>
       <td style="color:var(--red)">${fmtEur(s.ritenuta_garanzia)}</td>
@@ -6169,7 +6523,8 @@ const PASSO_COPIA = 1000;
 // Ordine dei collegamenti: prima chi e' richiamato dagli altri.
 const ORDINE_RIPRISTINO = ['cantieri', 'cantiere_utenti', 'ditte', 'fasi', 'sospensioni',
   'varianti', 'giornale_lavori', 'giornale_log', 'ods', 'ods_log', 'sal', 'sal_log', 'comunicazioni',
-  'verbali', 'verbali_prelievo', 'liste_settimanali', 'liste_righe', 'accettazione_materiali'];
+  'verbali', 'verbali_prelievo', 'liste_settimanali', 'liste_righe', 'accettazione_materiali',
+  'riserve', 'riserve_relazioni'];
 // profiles: solo nella copia, per riferimento (gli utenti non si ripristinano)
 const TABELLE_COPIA = ORDINE_RIPRISTINO.concat(['profiles']);
 const NOMI_TABELLE_COPIA = {
@@ -6178,7 +6533,8 @@ const NOMI_TABELLE_COPIA = {
   giornale_log:'Registro modifiche giornale', ods:'Ordini di servizio', ods_log:'Registro modifiche ODS',
   sal:'SAL', sal_log:'Registro modifiche SAL', comunicazioni:'Comunicazioni', verbali:'Verbali',
   verbali_prelievo:'Verbali di prelievo', liste_settimanali:'Liste settimanali', liste_righe:'Righe delle liste',
-  accettazione_materiali:'Accettazione materiali', profiles:'Utenti (solo consultazione)'
+  accettazione_materiali:'Accettazione materiali', riserve:'Riserve dell\'impresa',
+  riserve_relazioni:'Relazioni riservate sulle riserve', profiles:'Utenti (solo consultazione)'
 };
 let RIPR = null;
 
@@ -6503,6 +6859,8 @@ function closeModalOverlay(e){
 // Tabelle collegate al cantiere, nell'ordine di cancellazione
 // (le figlie prima delle madri).
 const TABELLE_CANTIERE = [
+  {t:'riserve_relazioni',  label:'relazioni riservate sulle riserve'},
+  {t:'riserve',            label:'riserve dell\'impresa'},
   {t:'verbali_prelievo',   label:'verbali di prelievo strutture'},
   {t:'accettazione_materiali', label:'voci del registro accettazione materiali'},
   {t:'verbali',            label:'verbali'},
@@ -8318,6 +8676,7 @@ async function stampaODS(id){
   ${(o.dati_ods && o.dati_ods.giorni_termine) ? `<p>L'Impresa dovrà adempiere a quanto sopra entro e non oltre giorni <strong>${esc(o.dati_ods.giorni_termine)}</strong> dal ricevimento del presente Ordine di Servizio.</p>` : ''}
   ${odsFraseVerifica(o.dati_ods)}
   <div style="margin-top:28px">${firme.filter(f=>f.ruolo==='dl'||f.ruolo==='rup').map(f=>`<div style="margin:10px 0"><div class="label">${f.ruolo==='rup'?'Visto il RUP':'Il Direttore dei Lavori'}</div><strong style="text-transform:uppercase">${esc(f.nome)}</strong></div>`).join('')}</div>
+  ${riserveDocHtml('ods', o.id)}
   <p style="font-size:9px;color:#6C757D;margin-top:18px">${odsDicituraFirmaDigitale()}</p>
   <script>window.onload=()=>{var _r=function(){try{if(document.body&&document.body.children.length===0&&window.opener&&window.opener.ripristinaPopup)window.opener.ripristinaPopup(window);}catch(e){}};window.addEventListener('afterprint',_r);requestAnimationFrame(function(){requestAnimationFrame(function(){window.print();setTimeout(_r,800);});});}<\/script></body></html>`);
 }
@@ -9083,6 +9442,7 @@ function apriDocumentoFirmabile(opts){
   } else {
     html += '<div id="firmeContainer" class="firme-wrap"></div>';
   }
+  { const tr = riservaTipoDaRecord(opts.recordTable, opts.titolo); if(tr && opts.recordId) html += riserveDocHtml(tr, opts.recordId); }
   if(opts.notaFinale) html += '<div class="nota-finale">'+opts.notaFinale+'</div>';
   if(opts.allegatiHtml) html += opts.allegatiHtml;
   html += '</td></tr></tbody></table></div>';

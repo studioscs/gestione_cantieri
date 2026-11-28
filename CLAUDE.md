@@ -209,6 +209,23 @@ la raccolta dati in `raccogliDatiExtraVerbale`, il ramo in
   verbali restano con la firma a mano.
 - Conteggio giorni contrattuali: sospensioni, riprese, proroghe (una proroga
   non sospende i lavori).
+- **Riserve** (menu ⚖️ Riserve, `renderRiserve`): il DL copia il testo delle
+  riserve inviate dall'impresa. Tabella `riserve` (numero, data di iscrizione,
+  `documento_tipo` sal/ods/verbale/sospensione/ripresa/altro + `documento_id`
+  + `documento_rif` leggibile, oggetto, importo, testo, `controdeduzioni` +
+  `data_controdeduzioni`, `stato` da `RISERVE_STATI`): la vedono tutti i
+  membri (impresa compresa), la scrivono solo DL e DO (RLS). La **relazione
+  riservata al RUP** sta in `riserve_relazioni` (una per riserva): RLS la fa
+  vedere SOLO a DL, DO e RUP; mai nel giornale. Al salvataggio
+  `annotaGiornale` scrive «[RISERVA]» nel giorno di iscrizione e, per le
+  controdeduzioni, nel loro giorno. Cache `RISERVE_CANTIERE` (`caricaRiserve`,
+  caricata in `selectCantiere` e negli elenchi): richiamo «⚖️ Riserve
+  dell'impresa» negli elenchi di SAL/ODS/verbali/sospensioni
+  (`riserveBadgeHtml`) e sezione «Riserve dell'Impresa» nei documenti
+  generati (`riserveDocHtml` in `apriDocumentoFirmabile` via `recordTable`, e
+  in `stampaODS`). PDF generati, mai archiviati, con `firmaDigitale: true`:
+  controdeduzioni (`apriControdeduzioniRiserva`) e relazione riservata, per
+  una riserva o complessiva (`apriRelazioneRiservata(null)`).
 
 ### App installabile (PWA)
 - `manifest.webmanifest`, `sw.js` e `icons/` nella radice (pubblicati con
@@ -253,7 +270,8 @@ la raccolta dati in `raccogliDatiExtraVerbale`, il ramo in
   cantiere eliminato per intero. Conferme disegnate nella finestra (niente
   `confirm`).
 - Le righe le scrive `public.ripristina_righe(tabella, righe, sovrascrivi)`
-  (`sql/2026-11-26-copia-sicurezza-ripristino.sql`): controlla che chi
+  (`sql/2026-11-26-copia-sicurezza-ripristino.sql`, aggiornata con le
+  riserve in `sql/2026-11-28-ripristino-riserve.sql`): controlla che chi
   ripristina sia DL del cantiere, spegne i trigger di registro durante
   l'inserimento, sovrascrive solo righe di cantieri di cui si è DL.
 
@@ -264,7 +282,8 @@ la raccolta dati in `raccogliDatiExtraVerbale`, il ramo in
 - Tabelle: profiles, cantieri, cantiere_utenti, fasi, ods, ods_log,
   giornale_lavori, giornale_log, comunicazioni, sal, sal_log, ditte,
   sospensioni, varianti, verbali, verbali_prelievo, liste_settimanali,
-  liste_righe, accettazione_materiali. RLS attiva su tutte.
+  liste_righe, accettazione_materiali, riserve, riserve_relazioni. RLS
+  attiva su tutte.
 - Funzioni: `e_membro`, `e_dl`, `my_role`, `is_collaudatore`,
   `puo_gestire_verbale`, `annota_verbale_rup`, `aggiungi_membro_cantiere`,
   `crea_cantiere`, `ripristina_righe` (ripristino da copia), trigger di log su
