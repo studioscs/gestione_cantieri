@@ -223,7 +223,8 @@ la raccolta dati in `raccogliDatiExtraVerbale`, il ramo in
   `data_controdeduzioni`, `stato` da `RISERVE_STATI`): la vedono tutti i
   membri (impresa compresa), la scrivono solo DL e DO (RLS). La **relazione
   riservata al RUP** sta in `riserve_relazioni` (una per riserva): RLS la fa
-  vedere SOLO a DL, DO e RUP; mai nel giornale. Al salvataggio
+  vedere SOLO a DL, DO, RUP e committente (`sql/2026-11-28-relazione-riservata-
+  committente.sql`); mai nel giornale. Al salvataggio
   `annotaGiornale` scrive «[RISERVA]» nel giorno di iscrizione e, per le
   controdeduzioni, nel loro giorno. Cache `RISERVE_CANTIERE` (`caricaRiserve`,
   caricata in `selectCantiere` e negli elenchi): richiamo «⚖️ Riserve

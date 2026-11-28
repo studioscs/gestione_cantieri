@@ -354,7 +354,7 @@ textarea.form-control{resize:vertical;min-height:80px}
 // ============================================================
 // Versione del file. Serve a verificare che su GitHub sia stato
 // caricato l'aggiornamento e che il browser non stia usando la cache.
-const APP_VERSIONE = '2026.11.28n';
+const APP_VERSIONE = '2026.11.28o';
 
 // ---- Smartphone: le tabelle larghe scorrono di lato dentro un riquadro,
 // cosi' la pagina resta della larghezza dello schermo ----
@@ -2795,7 +2795,7 @@ async function renderComunicazioni(){
 // Il DL copia le riserve inviate dall'impresa (iscritte su SAL, ODS,
 // verbali, sospensioni/riprese) e scrive le controdeduzioni (visibili a
 // tutti, impresa compresa). La relazione riservata al RUP sta in una
-// tabella a parte (riserve_relazioni) che vedono solo DL, DO e RUP.
+// tabella a parte (riserve_relazioni) che vedono solo DL, DO, RUP e committente.
 // I PDF non si archiviano: si generano e si firmano digitalmente.
 // ============================================================
 let RISERVE_CANTIERE = [];   // cache per i richiami negli elenchi e nei documenti
@@ -2817,7 +2817,7 @@ const RISERVE_STATI = {
   ritirata:    ['badge-grey','Rinunciata / ritirata']
 };
 function puoGestireRiserve(){ return currentRole==='dl' || currentRole==='do'; }
-function vedeRelazioneRiservata(){ return currentRole==='dl' || currentRole==='do' || currentRole==='rup'; }
+function vedeRelazioneRiservata(){ return currentRole==='dl' || currentRole==='do' || currentRole==='rup' || currentRole==='committente'; }
 
 async function caricaRiserve(cid){
   cid = cid || currentCantiere;
@@ -2879,7 +2879,7 @@ async function renderRiserve(){
       ${vedeRelazioneRiservata()&&Object.keys(relazioni).length?`<button class="btn btn-secondary" onclick="apriRelazioneRiservata(null)">🔒 Relazione riservata complessiva</button>`:''}
     </div></div>
   <div class="alert alert-info" style="font-size:12px">Il DL copia qui il testo delle riserve inviate dall'impresa: la riserva compare nel <strong>giornale dei lavori</strong> del giorno di iscrizione e nel documento su cui è iscritta (SAL, ODS, verbale…).
-    Le <strong>controdeduzioni</strong> del DL sono visibili a tutti, impresa compresa. La <strong>relazione riservata</strong> 🔒 la vedono solo DL, DO e RUP ed è da inviare al RUP.
+    Le <strong>controdeduzioni</strong> del DL sono visibili a tutti, impresa compresa. La <strong>relazione riservata</strong> 🔒 la vedono solo DL, DO, RUP e committente ed è da inviare al RUP.
     I PDF non si archiviano: si generano e si firmano digitalmente.</div>`;
   if(riserve.length){
     html += `<div class="kpi-row" style="grid-template-columns:repeat(3,1fr)">
@@ -2903,7 +2903,7 @@ async function renderRiserve(){
         ${r.controdeduzioni?`<div style="font-size:13px;line-height:1.6;white-space:pre-wrap;background:var(--surface);padding:10px;border-radius:4px;border-left:3px solid var(--accent);margin-top:4px">${esc(r.controdeduzioni)}</div>`
           :`<div style="font-size:12px;color:var(--red);margin-top:2px">Non ancora inserite.</div>`}</div>
       ${vedeRelazioneRiservata()?`<div style="margin-top:10px;border:1px dashed #F5C6CB;background:#FFF5F5;border-radius:4px;padding:8px 10px">
-        <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#721C24">🔒 Relazione riservata al RUP ${rel&&rel.data?'del '+fmt(rel.data):''} <span style="font-weight:400;text-transform:none">(solo DL, DO e RUP)</span></div>
+        <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#721C24">🔒 Relazione riservata al RUP ${rel&&rel.data?'del '+fmt(rel.data):''} <span style="font-weight:400;text-transform:none">(solo DL, DO, RUP e committente)</span></div>
         ${rel&&rel.testo?`<div style="font-size:13px;line-height:1.6;white-space:pre-wrap;margin-top:4px">${esc(rel.testo)}</div>`:`<div style="font-size:12px;color:var(--muted);margin-top:2px">Non ancora redatta.</div>`}</div>`:''}
       <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;margin-top:10px">
         ${r.controdeduzioni?`<button class="btn btn-secondary btn-sm" onclick="apriControdeduzioniRiserva('${r.id}')">📄 PDF controdeduzioni</button>`:''}
@@ -2980,7 +2980,7 @@ async function openModalRiserva(id){
       <div class="form-group"><label class="form-label">Data delle controdeduzioni</label><input class="form-control" type="date" id="ris_contro_data" value="${esc(r.data_controdeduzioni||'')}">
         <div class="form-hint">Anche le controdeduzioni vengono annotate nel giornale dei lavori.</div></div>
     </div>
-    <div style="font-weight:700;color:#721C24;font-size:13px;border-top:2px solid #F5C6CB;padding-top:10px;margin-top:14px">🔒 Relazione riservata al RUP <span style="font-weight:400;font-size:11px;color:var(--muted)">— la vedono solo DL, DO e RUP; non va nel giornale</span></div>
+    <div style="font-weight:700;color:#721C24;font-size:13px;border-top:2px solid #F5C6CB;padding-top:10px;margin-top:14px">🔒 Relazione riservata al RUP <span style="font-weight:400;font-size:11px;color:var(--muted)">— la vedono solo DL, DO, RUP e committente; non va nel giornale</span></div>
     <div class="form-grid" style="margin-top:6px">
       <div class="form-group span-2"><textarea class="form-control" id="ris_rel" rows="7" placeholder="Incolla qui la relazione riservata">${esc(rel.testo||'')}</textarea></div>
       <div class="form-group"><label class="form-label">Data della relazione</label><input class="form-control" type="date" id="ris_rel_data" value="${esc(rel.data||'')}"></div>
