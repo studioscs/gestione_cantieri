@@ -85,6 +85,13 @@ la raccolta dati in `raccogliDatiExtraVerbale`, il ramo in
 (`firmatariDefaultMap`, `FIRMATARI_DA_DOCUMENTO`).
 - Verbali della sicurezza: array `CSE_VERBALI` (7 tipi `cse_*`), funzioni
   `extraFieldsCseHtml`, `raccogliDatiCse`, `bodyCse`, `firmatariCse`.
+- Giornale → verbali del CSE (solo chi è CSE, `isCSE()`): in ogni giorno
+  «🦺 Annota» apre il verbale di visita `cse_visita` e «👥 Riunione» quello di
+  riunione di coordinamento `cse_riunione`, con la data del giorno
+  (`pulsantiCSEGiornaleHtml`, `apriVerbaleCSEDaGiornale`; per la visita le
+  fasi in svolgimento sono proposte dalle lavorazioni del giornale). Al
+  salvataggio i verbali `cse_*` si annotano in `giornale_lavori.note_cse`
+  («[CSE] …», `annotaGiornaleCSE`), non nelle osservazioni del DL.
 - Constatazione: apertura automatica (data in lettere, ora, presenti) +
   "Si constata che" / "Si dispone che".
 - Duplica verbale: `openModalEditVerbale(id, true)`.
