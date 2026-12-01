@@ -30,7 +30,7 @@ as $$
   -- Ordini di servizio: verifica dell'adempimento (DL e DO)
   select 'ods-'||o.id,
          (o.dati_ods->'verifica'->>'data')::date,
-         null::text,
+         nullif(o.dati_ods->'verifica'->>'ora',''),
          'Verifica ODS'||coalesce(' n. '||o.numero,'')||' — '||c.nome,
          'Verifica dell''adempimento dell''Ordine di Servizio'||coalesce(' n. '||o.numero,'')
            ||coalesce(' del '||to_char(o.data,'DD/MM/YYYY'),'')||coalesce(': '||o.oggetto,'')

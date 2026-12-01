@@ -44,11 +44,6 @@ function piega(riga: string): string {
 }
 
 const ymd = (d: string) => d.replace(/-/g, "");
-function giornoDopo(d: string): string {
-  const x = new Date(d + "T12:00:00Z");
-  x.setUTCDate(x.getUTCDate() + 1);
-  return x.toISOString().slice(0, 10).replace(/-/g, "");
-}
 
 Deno.serve(async (req: Request) => {
   const t = new URL(req.url).searchParams.get("t") ?? "";
@@ -78,20 +73,18 @@ Deno.serve(async (req: Request) => {
   for (const e of (data ?? []) as Array<Record<string, string>>) {
     if (!e.giorno) continue;
     righe.push("BEGIN:VEVENT", `UID:${e.uid}@gestione-cantieri`, `DTSTAMP:${ora}`);
-    const hhmm = /^(\d{1,2}):(\d{2})/.exec(e.ora ?? "");
-    if (hhmm) {
-      const h = Number(hhmm[1]), m = Number(hhmm[2]);
-      const inizio = `${ymd(e.giorno)}T${String(h).padStart(2, "0")}${String(m).padStart(2, "0")}00`;
-      const fine = `${ymd(e.giorno)}T${String(Math.min(h + 1, 23)).padStart(2, "0")}${String(m).padStart(2, "0")}00`;
-      righe.push(`DTSTART;TZID=Europe/Rome:${inizio}`, `DTEND;TZID=Europe/Rome:${fine}`);
-    } else {
-      righe.push(`DTSTART;VALUE=DATE:${ymd(e.giorno)}`, `DTEND;VALUE=DATE:${giornoDopo(e.giorno)}`);
-    }
+    // sempre un impegno di due ore: all'ora indicata, alle 9 se manca
+    const mm = /^(\d{1,2}):(\d{2})/.exec(e.ora ?? "");
+    const h = mm ? Math.min(Number(mm[1]), 21) : 9, m = mm ? Number(mm[2]) : 0;
+    const hm = (x: number) => `${String(x).padStart(2, "0")}${String(m).padStart(2, "0")}00`;
+    righe.push(`DTSTART;TZID=Europe/Rome:${ymd(e.giorno)}T${hm(h)}`, `DTEND;TZID=Europe/Rome:${ymd(e.giorno)}T${hm(h + 2)}`);
     righe.push(`SUMMARY:${testo(e.titolo)}`, `DESCRIPTION:${testo(e.descrizione)}`);
     if (e.luogo) righe.push(`LOCATION:${testo(e.luogo)}`);
-    // promemoria: il giorno prima alle 9 (evento di un giorno intero) o un'ora prima
-    righe.push("BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${testo(e.titolo)}`,
-      hhmm ? "TRIGGER:-PT1H" : "TRIGGER:-PT15H", "END:VALARM", "END:VEVENT");
+    // promemoria: il giorno prima alla stessa ora e un'ora prima
+    for (const trig of ["-P1D", "-PT1H"]) {
+      righe.push("BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${testo(e.titolo)}`, `TRIGGER:${trig}`, "END:VALARM");
+    }
+    righe.push("END:VEVENT");
   }
   righe.push("END:VCALENDAR");
   return new Response(righe.map(piega).join("\r\n") + "\r\n", {
