@@ -354,7 +354,7 @@ textarea.form-control{resize:vertical;min-height:80px}
 // ============================================================
 // Versione del file. Serve a verificare che su GitHub sia stato
 // caricato l'aggiornamento e che il browser non stia usando la cache.
-const APP_VERSIONE = '2026.12.01a';
+const APP_VERSIONE = '2026.12.01b';
 
 // ---- Smartphone: le tabelle larghe scorrono di lato dentro un riquadro,
 // cosi' la pagina resta della larghezza dello schermo ----
@@ -2094,7 +2094,7 @@ function calendarioCardHtml(tok){
   const webcal = https.replace(/^https:/, 'webcal:');
   return `<div class="card" style="padding:16px;max-width:820px;margin-top:16px">
     <div style="font-size:12px;font-weight:700;color:var(--primary);text-transform:uppercase;letter-spacing:.04em;margin-bottom:8px">📅 Calendario delle verifiche</div>
-    <div class="form-hint" style="margin-bottom:10px">Ogni rimando a verifica che inserisci compare da solo nel tuo calendario, con promemoria: verifica dell'adempimento degli ODS, prossima verifica dello stato dei luoghi, nuovo sopralluogo di verifica, verifica degli interventi correttivi del CSE. Se cambi la data o elimini il documento, il calendario si aggiorna. Lo colleghi una volta sola.</div>
+    <div class="form-hint" style="margin-bottom:10px">Ogni rimando a verifica che inserisci compare da solo nel tuo calendario, per due ore dall'ora indicata (alle 9 se manca), con promemoria: verifica dell'adempimento degli ODS, prossima verifica dello stato dei luoghi, nuovo sopralluogo di verifica, verifica degli interventi correttivi del CSE. Se cambi la data o elimini il documento, il calendario si aggiorna. Lo colleghi una volta sola.</div>
     ${!tok ? `<button class="btn btn-primary" onclick="attivaCalendario(false)">📅 Attiva il calendario delle verifiche</button>` : `
     <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px">
       <a class="btn btn-primary" href="${cseA(webcal)}">🍎 Aggiungi al Calendario Apple</a>
@@ -10273,7 +10273,7 @@ function bodyVerificaODS(c, v, dx){
     html += '<p><strong>Ulteriori disposizioni</strong></p>';
     html += paraP(dx.disposizioni_aggiuntive);
     if(dx.prossimo_sopralluogo_data){
-      html += '<p>Si fissa un nuovo sopralluogo per il giorno '+fmt(dx.prossimo_sopralluogo_data)+' al fine di verificare l\'adempimento delle presenti disposizioni.</p>';
+      html += '<p>Si fissa un nuovo sopralluogo per il giorno '+fmt(dx.prossimo_sopralluogo_data)+(dx.prossimo_sopralluogo_ora?' alle ore '+esc(dx.prossimo_sopralluogo_ora):'')+' al fine di verificare l\'adempimento delle presenti disposizioni.</p>';
     }
   }
 
@@ -10549,9 +10549,9 @@ function csl_camposHtml(idPrefix, dx, opts){
   h += `<div class="form-grid" style="margin-top:12px">
     <div class="form-group"><label class="form-label">Data prossima verifica</label>
       <input class="form-control" type="date" id="${idPrefix}_prox_data" value="${dx.prossima_verifica_data||''}">
-      <div class="form-hint">📅 Compare anche nel calendario delle verifiche (Il mio studio → Calendario delle verifiche).</div></div>
+      <div class="form-hint">📅 Compare anche nel calendario delle verifiche (Il mio studio → Calendario delle verifiche), per due ore dall'ora indicata.</div></div>
     <div class="form-group"><label class="form-label">Ora prossima verifica</label>
-      <input class="form-control" type="time" id="${idPrefix}_prox_ora" value="${dx.prossima_verifica_ora||''}"></div>
+      <input class="form-control" type="time" id="${idPrefix}_prox_ora" value="${dx.prossima_verifica_ora||'09:00'}"></div>
     <div class="form-group span-2"><label class="form-label">Scopo prossima verifica</label>
       <input class="form-control" id="${idPrefix}_prox_scopo" value="${esc(dx.prossima_verifica_scopo||"l'avvenuta ripresa delle lavorazioni senza soluzione di continuità")}"></div>
   </div>`;
@@ -10851,7 +10851,7 @@ function odsFraseVerifica(dx){
   const v = dx && dx.verifica;
   if(!v || !v.verbale) return '';
   return '<p>La verifica dell\'adempimento del presente Ordine di Servizio sarà effettuata con apposito <strong>verbale di sopralluogo</strong>, redatto in contraddittorio con l\'Impresa'
-    + (v.data ? ', in data <strong>'+fmt(v.data)+'</strong>' : ', alla scadenza del termine assegnato') + '.</p>';
+    + (v.data ? ', in data <strong>'+fmt(v.data)+'</strong>'+(v.ora?' alle ore <strong>'+esc(v.ora)+'</strong>':'') : ', alla scadenza del termine assegnato') + '.</p>';
 }
 function odsVerificaHtml(o){
   const v = (o && o.dati_ods && o.dati_ods.verifica) || {verbale:true, data:''};
@@ -10860,7 +10860,9 @@ function odsVerificaHtml(o){
     <div class="form-grid">
       <div class="form-group"><label class="form-label">Data della verifica</label>
         <input class="form-control" type="date" id="ods_ver_data" value="${cseA(v.data||'')}" data-manuale="${v.data?'1':''}" oninput="this.dataset.manuale='1'">
-        <div class="form-hint">Proposta alla scadenza del termine assegnato. In questa data il giornale dei lavori riporterà un promemoria della verifica. 📅 Compare anche nel calendario delle verifiche (Il mio studio → Calendario delle verifiche).</div></div>
+        <div class="form-hint">Proposta alla scadenza del termine assegnato. In questa data il giornale dei lavori riporterà un promemoria della verifica. 📅 Compare anche nel calendario delle verifiche (Il mio studio → Calendario delle verifiche), per due ore dall'ora indicata.</div></div>
+      <div class="form-group"><label class="form-label">Ora della verifica</label>
+        <input class="form-control" type="time" id="ods_ver_ora" value="${cseA(v.ora||'09:00')}"></div>
     </div>`;
 }
 function odsAggiornaDataVerifica(){
@@ -10875,13 +10877,13 @@ function odsAggiornaDataVerifica(){
 function odsDatiVerifica(){
   const chk=document.getElementById('ods_ver_chk');
   if(!chk) return null;
-  return {verbale:!!chk.checked, data:document.getElementById('ods_ver_data')?.value||null};
+  return {verbale:!!chk.checked, data:document.getElementById('ods_ver_data')?.value||null, ora:document.getElementById('ods_ver_ora')?.value||null};
 }
 // Promemoria nel giornale dei lavori alla data della verifica
 async function odsPromemoriaVerifica(numero, dataOds, oggetto, verifica){
   if(!verifica || !verifica.data) return;
   await annotaGiornale(verifica.data,
-    `[PROMEMORIA] Verifica dell'adempimento dell'Ordine di Servizio n. ${numero} del ${fmt(dataOds)} — «${oggetto}»: eseguire il sopralluogo e redigere il verbale di verifica (Verbali → «Verifica adempimento OdS»).`);
+    `[PROMEMORIA] Verifica dell'adempimento dell'Ordine di Servizio n. ${numero} del ${fmt(dataOds)}${verifica.ora?' (ore '+verifica.ora+')':''} — «${oggetto}»: eseguire il sopralluogo e redigere il verbale di verifica (Verbali → «Verifica adempimento OdS»).`);
 }
 const ODS_CAUSE = [
   'imprevisto tecnico',
@@ -12895,7 +12897,9 @@ function extraFieldsVerificaODSHtml(prefix, dx, odsList){
         <div class="form-grid" style="margin-top:10px">
           <div class="form-group"><label class="form-label">Data nuovo sopralluogo di verifica</label>
             <input class="form-control" type="date" id="${prefix}_prox_sopralluogo_data" value="${dx.prossimo_sopralluogo_data||''}">
-            <div class="form-hint">📅 Compare anche nel calendario delle verifiche (Il mio studio → Calendario delle verifiche).</div></div>
+            <label class="form-label" style="margin-top:6px">Ora</label>
+            <input class="form-control" type="time" id="${prefix}_prox_sopralluogo_ora" value="${dx.prossimo_sopralluogo_ora||'09:00'}">
+            <div class="form-hint">📅 Compare anche nel calendario delle verifiche (Il mio studio → Calendario delle verifiche), per due ore dall'ora indicata.</div></div>
         </div>
       </div>
     </div>
@@ -14458,8 +14462,8 @@ function extraFieldsCseHtml(prefix, dx, ctx){
         ${cseRadio(prefix,'cse_esito',d('esito','nessuno'),[['nessuno','NON HA DISPOSTO interventi correttivi e/o sospensione delle lavorazioni'],['correttivi','ORDINA ai soggetti interessati di predisporre i relativi interventi correttivi'],['sospensione','HA DISPOSTO LA SOSPENSIONE DEI LAVORI (art. 92 c. 1 lett. f) con effetto immediato']])}
         </div></div>
       ${cseCampo(prefix,'cse_termine','Termine per gli interventi correttivi',d('termine','entro la giornata'),{hint:'Usato solo se si ordinano interventi correttivi'})}
-      ${cseCampo(prefix,'cse_data_verifica','Data della verifica degli interventi / della ripresa',d('data_verifica'),{type:'date',hint:'Facoltativa. 📅 Compare anche nel calendario delle verifiche (Il mio studio → Calendario delle verifiche).'})}
-      ${cseCampo(prefix,'cse_ora_verifica','Ora della verifica',d('ora_verifica'),{type:'time'})}
+      ${cseCampo(prefix,'cse_data_verifica','Data della verifica degli interventi / della ripresa',d('data_verifica'),{type:'date',hint:'Facoltativa. 📅 Compare anche nel calendario delle verifiche (Il mio studio → Calendario delle verifiche), per due ore dall\'ora indicata.'})}
+      ${cseCampo(prefix,'cse_ora_verifica','Ora della verifica',d('ora_verifica','09:00'),{type:'time'})}
     </div>
     <div class="form-hint">In "Presenti" indica chi firma per presa visione, uno per riga: "Nome (Ditta)".</div>`);
 
@@ -14814,6 +14818,7 @@ function raccogliDatiExtraVerbale(prefix, tipo){
     if(out.disposizioni_aggiuntive_incluse){
       out.disposizioni_aggiuntive = document.getElementById(prefix+'_disp_aggiuntive')?.value.trim()||null;
       out.prossimo_sopralluogo_data = document.getElementById(prefix+'_prox_sopralluogo_data')?.value||null;
+      out.prossimo_sopralluogo_ora = document.getElementById(prefix+'_prox_sopralluogo_ora')?.value||null;
     }
     if(out.csl_incluso){
       const emb = csl_raccogliCampi(prefix+'_vods_csl');

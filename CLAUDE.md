@@ -229,7 +229,7 @@ la raccolta dati in `raccogliDatiExtraVerbale`, il ramo in
   funzione SQL `calendario_eventi(p_token)` (`sql/2026-12-01-calendario-
   verifiche.sql`). Codice segreto personale in `auth.users` →
   `user_metadata.calendario_token` (non in tabelle: nulla da copiare). Eventi:
-  ODS `dati_ods.verifica.data` (DL/DO), verbali `prossima_verifica_data`,
+  ODS `dati_ods.verifica.data`+`ora` (DL/DO); ogni impegno dura 2 ore dall'ora indicata (9:00 se manca), promemoria il giorno prima e 1 ora prima, verbali `prossima_verifica_data`,
   `csl_prossima_verifica_data`, `prossimo_sopralluogo_data` (DL/DO) e
   `data_verifica`/`ora_verifica` dei `cse_*` (solo CSE). Un nuovo campo data di
   rimando va aggiunto all'elenco `values` della funzione SQL.
