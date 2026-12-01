@@ -354,7 +354,7 @@ textarea.form-control{resize:vertical;min-height:80px}
 // ============================================================
 // Versione del file. Serve a verificare che su GitHub sia stato
 // caricato l'aggiornamento e che il browser non stia usando la cache.
-const APP_VERSIONE = '2026.11.30a';
+const APP_VERSIONE = '2026.12.01a';
 
 // ---- Smartphone: le tabelle larghe scorrono di lato dentro un riquadro,
 // cosi' la pagina resta della larghezza dello schermo ----
@@ -1968,6 +1968,8 @@ function getCantiereObj(id){return myCantieri.find(x=>x.cantiere.id===(id||curre
 // ============================================================
 async function renderStudio(){
   const {data:p} = await sb.from('profiles').select('*').eq('id',currentUser.id).single();
+  let calTok = '';
+  try{ const {data:au} = await sb.auth.getUser(); calTok = (au && au.user && au.user.user_metadata && au.user.user_metadata.calendario_token) || ''; }catch(e){}
   const s = p || {};
   const logo = s.studio_logo || '';
 
@@ -2073,7 +2075,54 @@ async function renderStudio(){
       <button class="btn btn-secondary" onclick="anteprimaIntestazione()">👁️ Anteprima intestazione</button>
       <button class="btn btn-primary" onclick="salvaStudio()">Salva</button>
     </div>
+  </div>
+  ${calendarioCardHtml(calTok)}`;
+}
+
+// ============================================================
+// CALENDARIO DELLE VERIFICHE (abbonamento iCalendar)
+// ============================================================
+// Le date di verifica fissate negli ODS e nei verbali arrivano da sole nel
+// Calendario di Apple (o in Google Calendar) tramite un indirizzo personale:
+// Edge Function «calendario-verifiche» + funzione SQL calendario_eventi.
+// Il codice segreto sta nei metadati di accesso dell'utente
+// (user_metadata.calendario_token), non nelle tabelle.
+const CAL_FUNZIONE = SUPABASE_URL + '/functions/v1/calendario-verifiche';
+function calendarioUrl(tok){ return CAL_FUNZIONE + '?t=' + encodeURIComponent(tok); }
+function calendarioCardHtml(tok){
+  const https = tok ? calendarioUrl(tok) : '';
+  const webcal = https.replace(/^https:/, 'webcal:');
+  return `<div class="card" style="padding:16px;max-width:820px;margin-top:16px">
+    <div style="font-size:12px;font-weight:700;color:var(--primary);text-transform:uppercase;letter-spacing:.04em;margin-bottom:8px">📅 Calendario delle verifiche</div>
+    <div class="form-hint" style="margin-bottom:10px">Ogni rimando a verifica che inserisci compare da solo nel tuo calendario, con promemoria: verifica dell'adempimento degli ODS, prossima verifica dello stato dei luoghi, nuovo sopralluogo di verifica, verifica degli interventi correttivi del CSE. Se cambi la data o elimini il documento, il calendario si aggiorna. Lo colleghi una volta sola.</div>
+    ${!tok ? `<button class="btn btn-primary" onclick="attivaCalendario(false)">📅 Attiva il calendario delle verifiche</button>` : `
+    <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+      <a class="btn btn-primary" href="${cseA(webcal)}">🍎 Aggiungi al Calendario Apple</a>
+      <a class="btn btn-secondary" href="${cseA('https://calendar.google.com/calendar/r?cid='+encodeURIComponent(webcal))}" target="_blank" rel="noopener">Aggiungi a Google Calendar</a>
+      <button type="button" class="btn btn-secondary" onclick="copiaIndirizzoCalendario()">📋 Copia indirizzo</button>
+    </div>
+    <input class="form-control" id="cal_url" readonly value="${cseA(https)}" style="font-size:11px;width:100%;box-sizing:border-box" onclick="this.select()">
+    <ol style="font-size:12px;margin:10px 0 0 18px;padding:0;line-height:1.6">
+      <li><strong>Mac / iPhone / iPad</strong>: premi «Aggiungi al Calendario Apple» e conferma <em>Abbonati</em>. Come posizione scegli <strong>iCloud</strong>: così il calendario compare su tutti i tuoi dispositivi.</li>
+      <li>Sul Mac, nelle informazioni del calendario «Verifiche cantieri», imposta <em>Aggiornamento automatico</em> a <strong>ogni ora</strong> (o ogni 5 minuti).</li>
+      <li>Se lo aggiungi a Google Calendar, Google lo aggiorna in genere entro alcune ore.</li>
+    </ol>
+    <div class="form-hint" style="margin-top:8px">L'indirizzo è personale: chi lo conosce vede le tue verifiche. Se lo hai condiviso per errore, cambialo: il vecchio smette di funzionare e va ricollegato il nuovo.</div>
+    <button type="button" class="btn btn-secondary btn-sm" style="margin-top:8px" onclick="attivaCalendario(true)">🔄 Cambia indirizzo</button>`}
   </div>`;
+}
+async function attivaCalendario(rigenera){
+  if(rigenera && !confirm('Cambiare l\'indirizzo del calendario?\nIl calendario già collegato smetterà di aggiornarsi e andrà ricollegato con il nuovo indirizzo.')) return;
+  const b = new Uint8Array(24); crypto.getRandomValues(b);
+  const tok = Array.from(b, x=>x.toString(16).padStart(2,'0')).join('');
+  const {error} = await sb.auth.updateUser({data:{calendario_token: tok}});
+  if(error){ alert('Errore: '+error.message); return; }
+  showView('studio');
+}
+async function copiaIndirizzoCalendario(){
+  const el = document.getElementById('cal_url'); if(!el) return;
+  try{ await navigator.clipboard.writeText(el.value); alert('Indirizzo copiato.'); }
+  catch(e){ el.select(); document.execCommand && document.execCommand('copy'); alert('Indirizzo selezionato: copialo con Cmd+C.'); }
 }
 
 // ---- certificazioni dello studio (ISO 9001, 14001, 45001, SOA...) ----
@@ -10499,7 +10548,8 @@ function csl_camposHtml(idPrefix, dx, opts){
     <textarea class="form-control" id="${idPrefix}_prescrizioni" rows="3">${esc(dx.prescrizioni||'')}</textarea></div>`;
   h += `<div class="form-grid" style="margin-top:12px">
     <div class="form-group"><label class="form-label">Data prossima verifica</label>
-      <input class="form-control" type="date" id="${idPrefix}_prox_data" value="${dx.prossima_verifica_data||''}"></div>
+      <input class="form-control" type="date" id="${idPrefix}_prox_data" value="${dx.prossima_verifica_data||''}">
+      <div class="form-hint">📅 Compare anche nel calendario delle verifiche (Il mio studio → Calendario delle verifiche).</div></div>
     <div class="form-group"><label class="form-label">Ora prossima verifica</label>
       <input class="form-control" type="time" id="${idPrefix}_prox_ora" value="${dx.prossima_verifica_ora||''}"></div>
     <div class="form-group span-2"><label class="form-label">Scopo prossima verifica</label>
@@ -10810,7 +10860,7 @@ function odsVerificaHtml(o){
     <div class="form-grid">
       <div class="form-group"><label class="form-label">Data della verifica</label>
         <input class="form-control" type="date" id="ods_ver_data" value="${cseA(v.data||'')}" data-manuale="${v.data?'1':''}" oninput="this.dataset.manuale='1'">
-        <div class="form-hint">Proposta alla scadenza del termine assegnato. In questa data il giornale dei lavori riporterà un promemoria della verifica.</div></div>
+        <div class="form-hint">Proposta alla scadenza del termine assegnato. In questa data il giornale dei lavori riporterà un promemoria della verifica. 📅 Compare anche nel calendario delle verifiche (Il mio studio → Calendario delle verifiche).</div></div>
     </div>`;
 }
 function odsAggiornaDataVerifica(){
@@ -12844,7 +12894,8 @@ function extraFieldsVerificaODSHtml(prefix, dx, odsList){
           <textarea class="form-control" id="${prefix}_disp_aggiuntive" rows="3">${esc(dx.disposizioni_aggiuntive||'')}</textarea></div>
         <div class="form-grid" style="margin-top:10px">
           <div class="form-group"><label class="form-label">Data nuovo sopralluogo di verifica</label>
-            <input class="form-control" type="date" id="${prefix}_prox_sopralluogo_data" value="${dx.prossimo_sopralluogo_data||''}"></div>
+            <input class="form-control" type="date" id="${prefix}_prox_sopralluogo_data" value="${dx.prossimo_sopralluogo_data||''}">
+            <div class="form-hint">📅 Compare anche nel calendario delle verifiche (Il mio studio → Calendario delle verifiche).</div></div>
         </div>
       </div>
     </div>
@@ -14407,6 +14458,8 @@ function extraFieldsCseHtml(prefix, dx, ctx){
         ${cseRadio(prefix,'cse_esito',d('esito','nessuno'),[['nessuno','NON HA DISPOSTO interventi correttivi e/o sospensione delle lavorazioni'],['correttivi','ORDINA ai soggetti interessati di predisporre i relativi interventi correttivi'],['sospensione','HA DISPOSTO LA SOSPENSIONE DEI LAVORI (art. 92 c. 1 lett. f) con effetto immediato']])}
         </div></div>
       ${cseCampo(prefix,'cse_termine','Termine per gli interventi correttivi',d('termine','entro la giornata'),{hint:'Usato solo se si ordinano interventi correttivi'})}
+      ${cseCampo(prefix,'cse_data_verifica','Data della verifica degli interventi / della ripresa',d('data_verifica'),{type:'date',hint:'Facoltativa. 📅 Compare anche nel calendario delle verifiche (Il mio studio → Calendario delle verifiche).'})}
+      ${cseCampo(prefix,'cse_ora_verifica','Ora della verifica',d('ora_verifica'),{type:'time'})}
     </div>
     <div class="form-hint">In "Presenti" indica chi firma per presa visione, uno per riga: "Nome (Ditta)".</div>`);
 
@@ -14498,7 +14551,8 @@ function raccogliDatiCse(prefix, tipo){
   if(tipo==='cse_visita') Object.assign(out, {
     fasi: g('cse_fasi'), violazioni: cseRadioVal(prefix,'cse_viol'), adeguamento: cseRadioVal(prefix,'cse_adeg'),
     cooperazione: cseRadioVal(prefix,'cse_coop'), pericolo: cseRadioVal(prefix,'cse_peric'),
-    note: g('cse_note'), esito: cseRadioVal(prefix,'cse_esito'), termine: g('cse_termine')
+    note: g('cse_note'), esito: cseRadioVal(prefix,'cse_esito'), termine: g('cse_termine'),
+    data_verifica: g('cse_data_verifica'), ora_verifica: g('cse_ora_verifica')
   });
   if(tipo==='cse_riunione') Object.assign(out, {
     ora: g('cse_ora'), luogo: g('cse_luogo'), argomenti: g('cse_argomenti'),
@@ -14571,6 +14625,7 @@ function bodyCse(c, v, dx, ctx){
     h += cseVoce(es==='correttivi','<strong>ORDINA</strong> ai soggetti interessati (imprese e lavoratori autonomi) di predisporre, per tutte le difformità sopra elencate, i relativi interventi correttivi, tenendo conto delle disposizioni contenute nel Piano di Sicurezza e di Coordinamento e le relative procedure di lavoro, <strong>'+esc(dx.termine||'entro la giornata')+'</strong>.');
     if(es==='correttivi') h += '<p style="font-size:11px">Si fa presente che, essendo le difformità rilevate inosservanze che rientrano nei casi previsti dall\'art. 92, comma 1, lett. e) del D.Lgs. 9 aprile 2008, n. 81 e s.m.i., la mancata attuazione degli interventi correttivi prescritti implicherà la segnalazione al Committente con proposta di sospensione dei lavori, allontanamento o risoluzione del contratto per i soggetti inadempienti.</p>';
     h += cseVoce(es==='sospensione','<strong>HA DISPOSTO LA SOSPENSIONE DEI LAVORI</strong> ai sensi dell\'art. 92, comma 1, lett. f) del D.Lgs. 9 aprile 2008, n. 81 e s.m.i., con effetto immediato delle lavorazioni;');
+    if(es!=='nessuno' && dx.data_verifica) h += '<p>La verifica dell\'avvenuta esecuzione '+(es==='sospensione'?'degli adeguamenti':'degli interventi correttivi')+' sarà effettuata dallo scrivente il giorno <strong>'+fmt(dx.data_verifica)+'</strong>'+(dx.ora_verifica?' alle ore <strong>'+esc(dx.ora_verifica)+'</strong>':'')+'.</p>';
     if(es==='sospensione') h += '<p style="font-size:11px">Le lavorazioni sospese potranno riprendere soltanto a seguito di comunicazione scritta degli avvenuti adeguamenti e all\'esito di verifica, all\'uopo eseguita dallo scrivente, dell\'avvenuta eliminazione delle inosservanze alle norme in materia di sicurezza che hanno determinato la sospensione dell\'attività lavorativa.</p>';
     h += '<p>Per presa visione firmano i presenti.</p>';
   }

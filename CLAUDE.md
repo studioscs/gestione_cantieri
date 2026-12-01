@@ -221,6 +221,18 @@ la raccolta dati in `raccogliDatiExtraVerbale`, il ramo in
   solo ruolo e nome dei firmatari + dicitura di firma digitale, pulsante
   «Genera PDF (da firmare digitalmente)»; lo stesso in `stampaODS`). I
   verbali restano con la firma a mano.
+- **Calendario delle verifiche** (Il mio studio → 📅, `calendarioCardHtml`,
+  `attivaCalendario`): indirizzo iCalendar in abbonamento per Calendario Apple
+  / Google. Edge Function `calendario-verifiche` (codice in
+  `supabase/functions/calendario-verifiche/index.ts`, pubblicata con
+  `verify_jwt: false`, si ripubblica con `deploy_edge_function`) che legge la
+  funzione SQL `calendario_eventi(p_token)` (`sql/2026-12-01-calendario-
+  verifiche.sql`). Codice segreto personale in `auth.users` →
+  `user_metadata.calendario_token` (non in tabelle: nulla da copiare). Eventi:
+  ODS `dati_ods.verifica.data` (DL/DO), verbali `prossima_verifica_data`,
+  `csl_prossima_verifica_data`, `prossimo_sopralluogo_data` (DL/DO) e
+  `data_verifica`/`ora_verifica` dei `cse_*` (solo CSE). Un nuovo campo data di
+  rimando va aggiunto all'elenco `values` della funzione SQL.
 - Conteggio giorni contrattuali: sospensioni, riprese, proroghe (una proroga
   non sospende i lavori).
 - **Riserve** (menu ⚖️ Riserve, `renderRiserve`): il DL copia il testo delle
