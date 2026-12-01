@@ -354,7 +354,7 @@ textarea.form-control{resize:vertical;min-height:80px}
 // ============================================================
 // Versione del file. Serve a verificare che su GitHub sia stato
 // caricato l'aggiornamento e che il browser non stia usando la cache.
-const APP_VERSIONE = '2026.12.01b';
+const APP_VERSIONE = '2026.12.01c';
 
 // ---- Smartphone: le tabelle larghe scorrono di lato dentro un riquadro,
 // cosi' la pagina resta della larghezza dello schermo ----
@@ -2246,6 +2246,13 @@ async function anteprimaIntestazione(){
   if(!w){ alert('Il browser ha bloccato la finestra. Consenti i popup.'); return; }
   scriviPopupHtml(w, '<!DOCTYPE html><html lang="it"><head><meta charset="UTF-8">'
     + '<title>Anteprima intestazione</title><style>'+PDF_ENGINE_CSS+'</style></head><body>'
+    // stessa barra dei documenti: Chiudi (e Stampa); se la finestra non si
+    // lascia chiudere (app installata su iPhone/iPad) si torna al gestionale
+    + '<div class="no-print toolbar">'
+    + '<button class="tb-ghost" onclick="try{window.opener&&window.opener.focus()}catch(e){};window.close();'
+    +   'setTimeout(function(){if(!window.closed){if(history.length>1)history.back();else location.href=\''+location.href.split('#')[0]+'\';}},300)">&#10005; Chiudi</button>'
+    + '<button class="tb-secondary" onclick="window.print()">&#128424;&#65039; Stampa</button>'
+    + '</div>'
     + '<div class="doc-wrap"><table class="doc-table">'
     + '<thead><tr><td>'+letterheadHeaderHtml()+'</td></tr></thead>'
     + '<tfoot><tr><td>'+letterheadFooterHtml()+'</td></tr></tfoot>'
