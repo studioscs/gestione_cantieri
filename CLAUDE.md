@@ -344,3 +344,9 @@ la raccolta dati in `raccogliDatiExtraVerbale`, il ramo in
 - Sul database solo query di lettura; per provare le policy usare un blocco
   `do $$ … raise exception … $$` che annulla tutto.
 - Controllo sintassi: `node -e` che esegue `new Function()` su ogni `<script>`.
+- Edge Function (es. `calendario-verifiche`): la rete della sessione di solito
+  non raggiunge `*.supabase.co`; provarla dal database con l'estensione
+  `pg_net` (attiva): `select net.http_get('https://…/functions/v1/…')` e poi
+  leggere `net._http_response` (status_code, headers, content); cancellare le
+  righe di prova. L'ambiente cloud personale «gestione_cantieri» consente
+  `kdshrvsaecdbcfpsoggz.supabase.co` per le sessioni che lo usano.
