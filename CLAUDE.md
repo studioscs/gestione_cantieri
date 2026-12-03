@@ -117,7 +117,9 @@ la raccolta dati in `raccogliDatiExtraVerbale`, il ramo in
   `CODICECOMMESSA_aammgg_CODICE` (es. `2025_02_261021_VERPREL_ACC`), usando
   `cantieri.codice_commessa`.
 - Luogo: `luogoCantiere(c)` (indirizzo — comune); presenti di default solo DL
-  e DT impresa (`PRESENTI_DEFAULT_RUOLI`); nei verbali CSE il CSE e il
+  e DT impresa (`PRESENTI_DEFAULT_RUOLI`); il DT impresa c'è SEMPRE (anche nei
+  prelievi): se manca nel team riga «……… (DT Impresa — impresa)» da completare
+  (`nomeDtImpresa`); nei verbali CSE il CSE e il
   responsabile della ditta.
 
 ### Altre sezioni
