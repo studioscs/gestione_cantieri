@@ -354,7 +354,7 @@ textarea.form-control{resize:vertical;min-height:80px}
 // ============================================================
 // Versione del file. Serve a verificare che su GitHub sia stato
 // caricato l'aggiornamento e che il browser non stia usando la cache.
-const APP_VERSIONE = '2026.12.01c';
+const APP_VERSIONE = '2026.12.03a';
 
 // ---- Smartphone: le tabelle larghe scorrono di lato dentro un riquadro,
 // cosi' la pagina resta della larghezza dello schermo ----
@@ -2639,7 +2639,7 @@ async function renderGiornale(){
         <td style="font-size:11px;color:var(--muted)">${mezziStr||'—'}</td>
         <td style="font-size:12px;color:var(--text)">${lavStr||'—'}</td>
         <td style="text-align:center">${hasOss?'<span title="Osservazioni / Anomalie presenti">⚠️</span>':''}${g.note_cse?'<span title="Annotazione CSE presente">🦺</span>':''}${(!hasOss&&!g.note_cse)?'—':''}</td>
-        <td>${giornaleAccess()===true?`<div style="display:flex;flex-wrap:wrap;gap:2px"><button class="btn btn-secondary btn-sm" onclick="openModalEditGiornaleData('${g.id}','${data}')">✏️</button><button class="btn btn-secondary btn-sm" onclick="copiaGiornoGiornale('${g.id}','${data}')" title="Copia">📋</button><button class="btn btn-danger btn-sm" onclick="eliminaRegistrazione('${g.id}','${data}')">🗑️</button></div>`:''}${isCSE()?pulsantiCSEGiornaleHtml(data):''}</td>
+        <td>${giornaleAccess()===true?`<div style="display:flex;flex-wrap:wrap;gap:2px"><button class="btn btn-secondary btn-sm" onclick="openModalEditGiornaleData('${g.id}','${data}')">✏️</button><button class="btn btn-secondary btn-sm" onclick="copiaGiornoGiornale('${g.id}','${data}')" title="Copia">📋</button><button class="btn btn-danger btn-sm" onclick="eliminaRegistrazione('${g.id}','${data}')">🗑️</button></div>`:''}${pulsanteSopralluogoGiornaleHtml(data)}${isCSE()?pulsantiCSEGiornaleHtml(data):''}</td>
       </tr>`;
       if(g.note_cse){
         html += `<tr style="background:#FFF3CD">
@@ -2657,7 +2657,7 @@ async function renderGiornale(){
         </td>
         <td colspan="5" style="font-size:11px;color:#ADB5BD;font-style:italic">— nessuna lavorazione registrata —</td>
         <td></td>
-        <td>${giornaleAccess()===true?`<button class="btn btn-primary btn-sm" onclick="openModalNuovaRegistrazioneData('${data}')" title="Aggiungi registrazione">+</button>`:''}${isCSE()?pulsantiCSEGiornaleHtml(data):''}</td>
+        <td>${giornaleAccess()===true?`<button class="btn btn-primary btn-sm" onclick="openModalNuovaRegistrazioneData('${data}')" title="Aggiungi registrazione">+</button>`:''}${pulsanteSopralluogoGiornaleHtml(data)}${isCSE()?pulsantiCSEGiornaleHtml(data):''}</td>
       </tr>`;
     }
     i++;
@@ -8022,6 +8022,26 @@ async function salvaEditGiornale(id){
   const {error}=await sb.from('giornale_lavori').update(d).eq('id',id);
   if(error){alert(error.message);return;}
   closeModal();showView('giornale');
+}
+
+// Giornale dei lavori → verbale di sopralluogo periodico del DL/DO: come per
+// il CSE, il pulsante apre il modulo con la data del giorno; gli accertamenti
+// si propongono dalle lavorazioni registrate quel giorno.
+function pulsanteSopralluogoGiornaleHtml(data){
+  if(!puoGestireVerbale('sopralluogo_periodico')) return '';
+  return `<div style="margin-top:2px"><button class="btn btn-secondary btn-sm" title="Verbale di sopralluogo periodico della Direzione Lavori" onclick="apriSopralluogoDaGiornale('${data}')">🔎 Sopralluogo</button></div>`;
+}
+async function apriSopralluogoDaGiornale(data){
+  if(!puoGestireVerbale('sopralluogo_periodico')){ alert('Il tuo ruolo non consente di redigere il verbale di sopralluogo.'); return; }
+  await openModalNuovoVerbale('sopralluogo_periodico');
+  const d = document.getElementById('nv2_data');
+  if(d && data){ d.value = data; d.dispatchEvent(new Event('change')); d.dispatchEvent(new Event('input')); }
+  const a = document.getElementById('nv2_accertamenti');
+  if(a && !a.value.trim()){
+    const {data:gg} = await sb.from('giornale_lavori').select('lavorazioni').eq('cantiere_id',currentCantiere).eq('data',data).maybeSingle();
+    const lav = gg && gg.lavorazioni && !/^\(Nessuna lavorazione/.test(gg.lavorazioni) ? gg.lavorazioni : '';
+    if(lav) a.value = 'Lavorazioni in corso: ' + lav;
+  }
 }
 
 // Giornale dei lavori → verbali del CSE: «🦺 Annota» apre il verbale di

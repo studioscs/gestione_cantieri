@@ -92,6 +92,11 @@ la raccolta dati in `raccogliDatiExtraVerbale`, il ramo in
   fasi in svolgimento sono proposte dalle lavorazioni del giornale). Al
   salvataggio i verbali `cse_*` si annotano in `giornale_lavori.note_cse`
   («[CSE] …», `annotaGiornaleCSE`), non nelle osservazioni del DL.
+- Giornale → verbale di sopralluogo periodico del DL/DO
+  (`puoGestireVerbale('sopralluogo_periodico')`): in ogni giorno «🔎
+  Sopralluogo» (`pulsanteSopralluogoGiornaleHtml`, `apriSopralluogoDaGiornale`)
+  apre il verbale con la data del giorno e propone negli accertamenti le
+  lavorazioni registrate quel giorno.
 - Constatazione: apertura automatica (data in lettere, ora, presenti) +
   "Si constata che" / "Si dispone che".
 - Duplica verbale: `openModalEditVerbale(id, true)`.
