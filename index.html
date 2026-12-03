@@ -354,7 +354,7 @@ textarea.form-control{resize:vertical;min-height:80px}
 // ============================================================
 // Versione del file. Serve a verificare che su GitHub sia stato
 // caricato l'aggiornamento e che il browser non stia usando la cache.
-const APP_VERSIONE = '2026.12.03a';
+const APP_VERSIONE = '2026.12.03b';
 
 // ---- Smartphone: le tabelle larghe scorrono di lato dentro un riquadro,
 // cosi' la pagina resta della larghezza dello schermo ----
@@ -12725,13 +12725,17 @@ function toggleVerbaleExtra(prefix){
   // La constatazione dello stato dei luoghi ha un oggetto fisso: non c'e'
   // bisogno di scriverlo, si autocompila (solo se il campo e' vuoto, per
   // non sovrascrivere un testo che l'utente avesse gia' digitato).
-  const OGG_CSL = 'Verbale di constatazione dello stato dei luoghi alla data odierna';
+  // Stessa cosa per il sopralluogo periodico.
+  const OGGETTI_AUTO = {
+    constatazione_stato_luoghi: 'Verbale di constatazione dello stato dei luoghi alla data odierna',
+    sopralluogo_periodico: 'Verbale di sopralluogo periodico'
+  };
   const ogg = document.getElementById(prefix+'_ogg');
-  if(tipo==='constatazione_stato_luoghi'){
-    if(ogg && !ogg.value.trim()) ogg.value = OGG_CSL;
-  } else if(ogg && ogg.value.trim()===OGG_CSL){
-    // cambiando tipo non resta l'oggetto automatico della constatazione stato luoghi
-    ogg.value = '';
+  if(ogg){
+    const att = ogg.value.trim();
+    if(OGGETTI_AUTO[tipo]){ if(!att || Object.values(OGGETTI_AUTO).includes(att)) ogg.value = OGGETTI_AUTO[tipo]; }
+    // cambiando tipo non resta l'oggetto automatico di un altro tipo
+    else if(Object.values(OGGETTI_AUTO).includes(att)) ogg.value = '';
   }
 }
 
@@ -12791,28 +12795,47 @@ function bodyConstatazione(c, v, dx){
 
 function extraFieldsSopralluogoHtml(prefix, dx, cantiere){
   dx = dx || {}; cantiere = cantiere || {};
+  const hintPdf = t => `<div class="form-hint" style="font-style:italic">Nel verbale: «${t}»</div>`;
   return `<div id="${prefix}_extra_sopralluogo_periodico" style="display:none;border:1px solid var(--border);border-radius:6px;padding:14px;background:var(--surface);margin-top:12px">
-    <div style="font-size:12px;font-weight:700;color:var(--primary);margin-bottom:10px">Dettagli sopralluogo periodico</div>
+    <div style="font-size:12px;font-weight:700;color:var(--primary);margin-bottom:8px">Dettagli sopralluogo periodico</div>
+    <div class="alert alert-info" style="font-size:12px;margin-bottom:12px">
+      <strong>Come si compila</strong> — il verbale si scrive da solo con data in lettere, luogo e presenti; tu indichi solo cosa hai visto e cosa hai disposto:
+      <ol style="margin:6px 0 0 18px;padding:0;line-height:1.55">
+        <li><strong>Presenti</strong> (sopra): chi ha partecipato al sopralluogo (di base DL e direttore tecnico dell'impresa). Firmano il verbale.</li>
+        <li><strong>Esito</strong>: <em>Conforme</em> se i lavori corrispondono a progetto, capitolato e regole dell'arte (il verbale lo dichiara); <em>Non conforme</em> se hai riscontrato difformità: compare la casella dei rilievi.</li>
+        <li><strong>Accertamenti e controlli eseguiti</strong>: cosa hai verificato, dove e con quale riscontro. Una voce per riga.</li>
+        <li><strong>Istruzioni e/o disposizioni impartite</strong>: cosa deve fare l'impresa, possibilmente con un termine. Lascia vuoto se non hai disposto nulla.</li>
+        <li><strong>Rilievi / non conformità</strong> (solo se non conforme): descrivi le difformità e come vanno sanate.</li>
+      </ol>
+      Ogni casella vuota non compare nel documento.
+    </div>
     <div class="form-grid">
       <div class="form-group"><label class="form-label">Luogo cantiere</label>
-        <input class="form-control" id="${prefix}_luogo" value="${esc(dx.luogo||luogoCantiere(cantiere))}" placeholder="Es. Via Roma 12, Treia (MC)"></div>
+        <input class="form-control" id="${prefix}_luogo" value="${esc(dx.luogo||luogoCantiere(cantiere))}" placeholder="Es. Via Roma 12, Treia (MC)">
+        <div class="form-hint">Preso dalla scheda del cantiere.</div></div>
       <div class="form-group"><label class="form-label">R.U.P.</label>
-        <input class="form-control" id="${prefix}_rup" value="${esc(dx.rup_nome||'')}"></div>
+        <input class="form-control" id="${prefix}_rup" value="${esc(dx.rup_nome||'')}">
+        <div class="form-hint">Compare nell'intestazione del verbale.</div></div>
       <div class="form-group"><label class="form-label">Esito verifica *</label>
         <select class="form-control" id="${prefix}_esito" onchange="document.getElementById('${prefix}_rilievi_wrap').style.display=this.value==='non_conforme'?'block':'none'">
           <option value="conforme"${dx.esito!=='non_conforme'?' selected':''}>Conforme</option>
           <option value="non_conforme"${dx.esito==='non_conforme'?' selected':''}>Non conforme</option>
-        </select></div>
+        </select>
+        <div class="form-hint">Conforme: «è stata riscontrata la corrispondenza dell'opera al progetto…». Non conforme: «NON è stata riscontrata…».</div></div>
     </div>
     <div class="form-group" style="margin-top:12px"><label class="form-label">Accertamenti e controlli eseguiti</label>
-      <div class="form-hint">Comparirà nel verbale come: "Ha eseguito i seguenti accertamenti e controlli:"</div>
-      <textarea class="form-control" id="${prefix}_accertamenti" rows="3">${esc(dx.accertamenti||'')}</textarea></div>
+      ${hintPdf('Ha eseguito i seguenti accertamenti e controlli:')}
+      <div class="form-hint">Cosa hai controllato (parte d'opera, elemento, tavola di riferimento) e cosa hai riscontrato. Una voce per riga.</div>
+      <textarea class="form-control" id="${prefix}_accertamenti" rows="4" placeholder="Es.&#10;- verificata la posa delle armature del solaio del 1° piano, campata C3, conforme alla tav. S-05;&#10;- controllati DDT e attestato di qualificazione delle barre B450C in cantiere;&#10;- verificato l'avanzamento delle lavorazioni rispetto al cronoprogramma.">${esc(dx.accertamenti||'')}</textarea></div>
     <div class="form-group" style="margin-top:12px"><label class="form-label">Istruzioni e/o disposizioni impartite</label>
-      <div class="form-hint">Comparirà nel verbale come: "Ha fornito le seguenti istruzioni e/o impartito le seguenti disposizioni:"</div>
-      <textarea class="form-control" id="${prefix}_disposizioni_sopralluogo" rows="3">${esc(dx.disposizioni_impartite||'')}</textarea></div>
+      ${hintPdf('Ha fornito le seguenti istruzioni e/o impartito le seguenti disposizioni:')}
+      <div class="form-hint">Cosa deve fare l'impresa e, se serve, entro quando. Lascia vuoto se non hai dato disposizioni. Per ordini formali usa l'Ordine di Servizio.</div>
+      <textarea class="form-control" id="${prefix}_disposizioni_sopralluogo" rows="4" placeholder="Es.&#10;- completare la legatura delle staffe della trave T3 prima del getto;&#10;- trasmettere alla DL entro 5 giorni le schede tecniche del cassero a perdere;&#10;- allontanare il materiale di risulta dall'area di accesso.">${esc(dx.disposizioni_impartite||'')}</textarea></div>
     <div class="form-group" id="${prefix}_rilievi_wrap" style="margin-top:12px;display:${dx.esito==='non_conforme'?'block':'none'}">
       <label class="form-label">Rilievi / non conformit&agrave; riscontrate</label>
-      <textarea class="form-control" id="${prefix}_rilievi" rows="3">${esc(dx.rilievi||'')}</textarea></div>
+      ${hintPdf('Rilievi e non conformità riscontrate:')}
+      <div class="form-hint">Descrivi le difformità rispetto a progetto o capitolato e come e quando vanno sanate.</div>
+      <textarea class="form-control" id="${prefix}_rilievi" rows="3" placeholder="Es. Copriferro inferiore ai 3 cm previsti sulle travi del 1° piano (lato nord): l'impresa dovrà ripristinarlo prima del getto, previa verifica della DL.">${esc(dx.rilievi||'')}</textarea></div>
   </div>`;
 }
 
