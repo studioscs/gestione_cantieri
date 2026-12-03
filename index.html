@@ -354,7 +354,7 @@ textarea.form-control{resize:vertical;min-height:80px}
 // ============================================================
 // Versione del file. Serve a verificare che su GitHub sia stato
 // caricato l'aggiornamento e che il browser non stia usando la cache.
-const APP_VERSIONE = '2026.12.03b';
+const APP_VERSIONE = '2026.12.03c';
 
 // ---- Smartphone: le tabelle larghe scorrono di lato dentro un riquadro,
 // cosi' la pagina resta della larghezza dello schermo ----
@@ -5123,10 +5123,21 @@ async function getTeamRoster(cantiereId){
 // intervengono in via eccezionale e si aggiungono a mano quando serve.
 const PRESENTI_DEFAULT_RUOLI = ['dl','dt_impresa'];
 
+// Il DT dell'impresa c'e' SEMPRE (richiesta dell'utente): se non e' nel team
+// del cantiere si propone la riga col nome da completare.
+const DT_DA_COMPLETARE = '………………………';
+function nomeDtImpresa(team){ return (team && team.dt_impresa && team.dt_impresa.nome) || DT_DA_COMPLETARE; }
 function formatPresentiFromTeam(team){
+  team = team || {};
   return PRESENTI_DEFAULT_RUOLI
-    .filter(function(r){ return team[r] && team[r].nome; })
-    .map(function(r){ return team[r].nome+' ('+(ROLE_LABELS[r]||r)+')'; })
+    .filter(function(r){ return r==='dt_impresa' || (team[r] && team[r].nome); })
+    .map(function(r){
+      if(r==='dt_impresa'){
+        const imp = (getCantiereObj()||{}).impresa;
+        return nomeDtImpresa(team)+' ('+(ROLE_LABELS[r]||r)+(imp?' — '+imp:'')+')';
+      }
+      return team[r].nome+' ('+(ROLE_LABELS[r]||r)+')';
+    })
     .join('\n');
 }
 
@@ -12293,7 +12304,7 @@ async function openModalNuovoPrelievo(){
   // Presenti proposti: DL e DT impresa, come sugli altri verbali
   const presentiSuggeriti = [];
   if(team.dl && team.dl.nome) presentiSuggeriti.push({ruolo:'Il Direttore dei Lavori', nome:team.dl.nome});
-  if(team.dt_impresa && team.dt_impresa.nome) presentiSuggeriti.push({ruolo:"Per l'Impresa esecutrice", nome:team.dt_impresa.nome});
+  presentiSuggeriti.push({ruolo:"Per l'Impresa esecutrice (DT)", nome:nomeDtImpresa(team)});
   const seed = { tipo_prelievo:'bulloni', data:today(), dati_prelievo:{ dl_nome:teamDx.dl_nome, presenti_prelievo:presentiSuggeriti } };
   openModal('Nuovo verbale di prelievo', `
     ${prelievoFormHtml('np', seed, teamDx)}
