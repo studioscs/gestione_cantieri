@@ -78,7 +78,7 @@ tbody tr:hover td{background:#F0F4F8}tbody tr:last-child td{border-bottom:none}
 .form-label{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.06em;color:var(--muted)}
 .form-control{border:1px solid var(--border);border-radius:4px;padding:8px 12px;font-family:var(--font);font-size:13px;color:var(--text);background:white;transition:border-color 100ms,box-shadow 100ms}
 .form-control:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(46,117,182,0.15);outline:none}
-textarea.form-control{resize:vertical;min-height:80px}
+textarea.form-control{resize:vertical;min-height:80px;display:block;width:100%;box-sizing:border-box}
 .form-hint{font-size:11px;color:#ADB5BD}
 .form-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:20px;padding-top:16px;border-top:1px solid var(--border)}
 .modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.4);z-index:1000;display:flex;align-items:center;justify-content:center;padding:24px}
@@ -354,7 +354,7 @@ textarea.form-control{resize:vertical;min-height:80px}
 // ============================================================
 // Versione del file. Serve a verificare che su GitHub sia stato
 // caricato l'aggiornamento e che il browser non stia usando la cache.
-const APP_VERSIONE = '2026.12.07b';
+const APP_VERSIONE = '2026.12.07c';
 
 // ---- Smartphone: le tabelle larghe scorrono di lato dentro un riquadro,
 // cosi' la pagina resta della larghezza dello schermo ----
@@ -2691,7 +2691,7 @@ async function copiaGiornoGiornale(id, dataSorgente){
 
   const mezziRows = (mezzi.length ? mezzi : ['']).map((m,i)=>`
     <div style="display:flex;gap:6px;margin-bottom:4px" id="mezzo_row_${i}">
-      <input class="form-control" style="font-size:12px" id="mezzo_${i}" value="${esc(m||'')}" placeholder="es. Autobetoniera, Gru...">
+      <input class="form-control" style="font-size:12px;flex:1;min-width:0" id="mezzo_${i}" value="${esc(m||'')}" placeholder="es. Autobetoniera, Gru...">
       <button type="button" class="btn btn-danger btn-sm" style="flex-shrink:0;padding:4px 8px" onclick="rimuoviRigaMezzo(${i})">✕</button>
     </div>`).join('');
 
@@ -2744,18 +2744,19 @@ async function copiaGiornoGiornale(id, dataSorgente){
       <div id="gl_mezzi_body">${mezziRows}</div>
     </div>
 
-    <div style="margin-top:12px">
+    <div class="form-group" style="margin-top:12px">
       <label class="form-label">Lavorazioni eseguite *</label>
-      <textarea class="form-control" id="gl_lav" rows="4">${esc(g.lavorazioni||'')}</textarea>
+      <div class="form-hint">Zona di intervento, tipo di lavoro, quantità eseguite.</div>
+      <textarea class="form-control" id="gl_lav" rows="5" placeholder="Es: Posa casserature travi copertura asse B-C. Completata armatura trave T1-B3...">${esc(g.lavorazioni==='(Nessuna lavorazione registrata)'?'':(g.lavorazioni||''))}</textarea>
     </div>
     <div class="form-grid" style="margin-top:10px">
       <div class="form-group">
         <label class="form-label">Osservazioni DL</label>
-        <textarea class="form-control" id="gl_oss" rows="2">${esc(g.osservazioni||'')}</textarea>
+        <textarea class="form-control" id="gl_oss" rows="3">${esc(g.osservazioni||'')}</textarea>
       </div>
       <div class="form-group">
         <label class="form-label">Anomalie / Riserve</label>
-        <textarea class="form-control" id="gl_ano" rows="2">${esc(g.anomalie||'')}</textarea>
+        <textarea class="form-control" id="gl_ano" rows="3">${esc(g.anomalie||'')}</textarea>
       </div>
     </div>
     <div class="form-actions">
@@ -7841,7 +7842,7 @@ function glAggiornaLavDitta(n){
   const sp = document.getElementById('mae_lavinfo_'+n); if(sp) sp.innerHTML = info.testo;
 }
 function glMezzoInternoHtml(n, val){
-  return `<input class="form-control" style="font-size:12px" id="mezzo_${n}" placeholder="es. Gru a torre 40m — specifica tipo, portata, targa" value="${esc(val||'')}"><button type="button" onclick="rimuoviRigaMezzo(${n})" class="btn btn-danger btn-sm" style="flex-shrink:0;padding:4px 8px">✕</button>`;
+  return `<input class="form-control" style="font-size:12px;flex:1;min-width:0" id="mezzo_${n}" placeholder="es. Gru a torre 40m — specifica tipo, portata, targa" value="${esc(val||'')}"><button type="button" onclick="rimuoviRigaMezzo(${n})" class="btn btn-danger btn-sm" style="flex-shrink:0;padding:4px 8px">✕</button>`;
 }
 
 function aggiungiRigaMae(){
