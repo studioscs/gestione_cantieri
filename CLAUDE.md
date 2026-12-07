@@ -238,7 +238,11 @@ la raccolta dati in `raccogliDatiExtraVerbale`, il ramo in
   `user_metadata.calendario_token` (non in tabelle: nulla da copiare). Eventi:
   ODS `dati_ods.verifica.data`+`ora` (DL/DO); ogni impegno dura 2 ore dall'ora indicata (9:00 se manca), promemoria il giorno prima e 1 ora prima, verbali `prossima_verifica_data`,
   `csl_prossima_verifica_data`, `prossimo_sopralluogo_data` (DL/DO) e
-  `data_verifica`/`ora_verifica` dei `cse_*` (solo CSE). Un nuovo campo data di
+  `data_verifica`/`ora_verifica` dei `cse_*` (solo CSE). Verbali di prelievo: promemoria «Richiesta prove al
+  laboratorio» da `dati_prelievo.invio_lab_data`/`invio_lab_ora` (DL/DO; data
+  proposta: +28 gg calcestruzzo/malta/muratura/FRCM/CRM, +1 gg gli altri,
+  `PRELIEVO_GG_INVIO_LAB`, `prelievoInvioLabHtml`; `sql/2026-12-07-calendario-
+  richiesta-prove.sql`). Un nuovo campo data di
   rimando va aggiunto all'elenco `values` della funzione SQL.
 - Conteggio giorni contrattuali: sospensioni, riprese, proroghe (una proroga
   non sospende i lavori).

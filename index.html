@@ -354,7 +354,7 @@ textarea.form-control{resize:vertical;min-height:80px}
 // ============================================================
 // Versione del file. Serve a verificare che su GitHub sia stato
 // caricato l'aggiornamento e che il browser non stia usando la cache.
-const APP_VERSIONE = '2026.12.03c';
+const APP_VERSIONE = '2026.12.07a';
 
 // ---- Smartphone: le tabelle larghe scorrono di lato dentro un riquadro,
 // cosi' la pagina resta della larghezza dello schermo ----
@@ -7812,12 +7812,16 @@ function glMaeRigaHtml(n, ditteOptsHtml, m){
       <label style="${lab};flex:0 0 70px;max-width:70px">Ore/op.<input class="form-control" style="${inp};text-align:center" type="number" min="0" step="0.5" id="mae_ore_${n}" value="${esc(ore)}"></label>
     </div>
     <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:flex-end;margin-top:6px">
-      <label style="${lab};flex:3 1 220px">Lavorazione svolta<input class="form-control" style="${inp}" id="mae_lav_${n}" list="mae_lavdl_${n}" value="${cseA(m.lavorazione||'')}" placeholder="obbligatoria per subappaltatori e subaffidatari">
-        <datalist id="mae_lavdl_${n}">${info.opzioni}</datalist><span id="mae_lavinfo_${n}" style="font-size:10px">${info.testo}</span></label>
+      <label style="${lab};flex:1 1 100%;font-size:11px">Lavorazione svolta<textarea class="form-control" style="font-size:13px;padding:7px;min-height:58px;resize:vertical;line-height:1.4" rows="2" id="mae_lav_${n}" placeholder="Descrivi la lavorazione svolta (obbligatoria per subappaltatori e subaffidatari)">${esc(m.lavorazione||'')}</textarea>
+        <span id="mae_lavinfo_${n}" style="font-size:11px">${info.testo}</span></label>
       <label style="font-size:11px;display:flex;align-items:center;gap:4px;cursor:pointer;padding-bottom:6px"><input type="checkbox" id="mae_dist_${n}" ${m.distacco?'checked':''}> Distacco</label>
       <button type="button" onclick="rimuoviRigaMae(${n})" class="btn btn-danger btn-sm" style="padding:3px 8px;font-size:11px;margin-bottom:3px">✕</button>
     </div>
   </div>`;
+}
+function glInserisciLav(btn){
+  const ta = btn.closest('label')?.querySelector('textarea');
+  if(ta){ ta.value = btn.getAttribute('data-lav'); ta.focus(); }
 }
 // Lavorazioni comunicate della ditta scelta: suggerimenti e promemoria
 function glInfoLavDitta(dittaId){
@@ -7826,7 +7830,8 @@ function glInfoLavDitta(dittaId){
   const lav = righeLavorazioni(d.lavorazioni_affidate);
   return {
     opzioni: lav.map(l=>`<option value="${cseA(l)}">`).join(''),
-    testo: lav.length ? `<span style="color:#856404">Comunicate: ${lav.map(esc).join(' · ')}</span>`
+    // le lavorazioni comunicate si inseriscono con un tocco nella casella
+    testo: lav.length ? `<span style="color:#856404">Comunicate (tocca per inserire): ${lav.map(l=>`<button type="button" class="btn btn-secondary btn-sm" style="padding:1px 7px;font-size:11px;margin:2px 2px 0 0" data-lav="${cseA(l)}" onclick="glInserisciLav(this)">${esc(l)}</button>`).join('')}</span>`
                       : `<span style="color:var(--red)">Lavorazioni comunicate non indicate nella scheda della ditta</span>`
   };
 }
@@ -7961,7 +7966,7 @@ function glRaccogliDati(){
       distacco:distEl?.checked||false,
       livello:document.getElementById('mae_liv_'+i)?.value||null,
       ore:isNaN(oreV)?null:oreV,
-      lavorazione:(document.getElementById('mae_lav_'+i)?.value||'').trim()||null
+      lavorazione:(document.getElementById('mae_lav_'+i)?.value||'').replace(/\s*\n\s*/g,' ').trim()||null
     });
   }
   if(!maestranze.length){ alert('Inserire almeno una riga di manodopera'); return null; }
@@ -10566,8 +10571,8 @@ function csl_camposHtml(idPrefix, dx, opts){
       <textarea class="form-control" id="${idPrefix}_maestranze" rows="2">${esc(dx.maestranze||'')}</textarea></div>
     <div class="form-group"><label class="form-label">Presenza attrezzature/macchinari/mezzi</label>
       <textarea class="form-control" id="${idPrefix}_attrezzature" rows="2">${esc(dx.attrezzature||'')}</textarea></div>
-    <div class="form-group"><label class="form-label">Lavorazioni in corso di esecuzione</label>
-      <textarea class="form-control" id="${idPrefix}_lavorazioni" rows="2">${esc(dx.lavorazioni_corso||'')}</textarea></div>
+    <div class="form-group span-2"><label class="form-label">Lavorazioni in corso di esecuzione</label>
+      <textarea class="form-control" id="${idPrefix}_lavorazioni" rows="5" placeholder="Una lavorazione per riga, con la zona dell'opera interessata">${esc(dx.lavorazioni_corso||'')}</textarea></div>
     <div class="form-group"><label class="form-label">Stato di avanzamento rilevato</label>
       <textarea class="form-control" id="${idPrefix}_avanzamento" rows="2">${esc(dx.stato_avanzamento||'')}</textarea></div>
     <div class="form-group span-2"><label class="form-label">Condizioni di sicurezza del cantiere</label>
@@ -12117,6 +12122,7 @@ function prelievoOnTipoChange(prefix){
   const extra = document.getElementById(prefix+'_extra_specifico');
   if(extra) extra.innerHTML = prelievoExtraFieldsHtml(prefix, tipo, {});
   if(tipo==='saldature') saldInitRighe(prefix);
+  prelievoAggiornaInvioLab(prefix);
 }
 
 // segnaposto del campo "caratteristiche da verificare" per tipo di prelievo
@@ -12207,7 +12213,7 @@ function prelievoFormHtml(prefix, p, teamDx){
       <div class="form-group"><label class="form-label">N. verbale</label>
         <input class="form-control" id="${prefix}_numero" value="${esc(p.numero||'')}"></div>
       <div class="form-group"><label class="form-label">Data *</label>
-        <input class="form-control" type="date" id="${prefix}_data" value="${p.data||today()}"></div>
+        <input class="form-control" type="date" id="${prefix}_data" value="${p.data||today()}" onchange="prelievoAggiornaInvioLab('${prefix}')"></div>
       <div class="form-group"><label class="form-label">Ora</label>
         <input class="form-control" type="time" id="${prefix}_ora" value="${esc(dp.ora||'')}"></div>
       <div class="form-group span-2"><label class="form-label">Lavori di</label>
@@ -12238,7 +12244,38 @@ function prelievoFormHtml(prefix, p, teamDx){
     <div style="font-size:12px;font-weight:700;color:var(--primary);margin:14px 0 6px">Disposizioni e dettagli</div>
     <div class="form-grid" id="${prefix}_extra_specifico">
       ${prelievoExtraFieldsHtml(prefix, tipo, dp)}
-    </div>`;
+    </div>
+    ${prelievoInvioLabHtml(prefix, tipo, p.data||today(), dp)}`;
+}
+
+// ---- promemoria a calendario: invio della richiesta prove al laboratorio ----
+// Data proposta: cls, malte e murature dopo la maturazione (28 giorni),
+// gli altri materiali il giorno dopo il prelievo. Si puo' cambiare.
+const PRELIEVO_GG_INVIO_LAB = {calcestruzzo:28, malta:28, muratura:28, frcm:28, crm:28};
+function prelievoDataInvioLab(tipo, data){
+  if(!data) return '';
+  const d = new Date(data+'T12:00:00'); d.setDate(d.getDate() + (PRELIEVO_GG_INVIO_LAB[tipo] ?? 1));
+  return d.toISOString().slice(0,10);
+}
+function prelievoInvioLabHtml(prefix, tipo, data, dp){
+  const auto = !dp.invio_lab_data;
+  const val = dp.invio_lab_data || prelievoDataInvioLab(tipo, data);
+  return `<div style="border:1px solid var(--border);border-radius:6px;padding:10px 12px;margin-top:14px;background:var(--surface)">
+    <div style="font-size:12px;font-weight:700;color:var(--primary)">📅 Promemoria: invio della richiesta prove al laboratorio</div>
+    <div class="form-hint" style="margin:4px 0 8px">Compare nel calendario delle verifiche (Il mio studio → 📅) per ricordarti di inviare al laboratorio la richiesta di prove come da verbale di prelievo firmato. Proposta: 28 giorni dopo il prelievo per calcestruzzo, malte, murature, FRCM e CRM (maturazione), il giorno dopo per gli altri materiali. Lascia vuota la data se non serve.</div>
+    <div class="form-grid">
+      <div class="form-group"><label class="form-label">Data dell'invio</label>
+        <input class="form-control" type="date" id="${prefix}_invio_lab_data" data-auto="${auto?1:0}" value="${val}" onchange="this.dataset.auto='0'"></div>
+      <div class="form-group"><label class="form-label">Ora del promemoria</label>
+        <input class="form-control" type="time" id="${prefix}_invio_lab_ora" value="${esc(dp.invio_lab_ora||'09:00')}"></div>
+    </div>
+  </div>`;
+}
+// cambiando tipo o data si aggiorna la proposta, se non l'hai cambiata a mano
+function prelievoAggiornaInvioLab(prefix){
+  const el = document.getElementById(prefix+'_invio_lab_data');
+  if(!el || el.dataset.auto!=='1') return;
+  el.value = prelievoDataInvioLab(document.getElementById(prefix+'_tipo')?.value, document.getElementById(prefix+'_data')?.value);
 }
 
 // ---- raccolta dati dal form ----
@@ -12285,7 +12322,9 @@ function raccogliDatiPrelievo(prefix){
     custode_nome: g('custode_nome')||null,
     custode_qualifica: g('custode_qualifica')||null,
     laboratorio: g('laboratorio')||null,
-    caratteristiche_prova: g('caratteristiche_prova')||null
+    caratteristiche_prova: g('caratteristiche_prova')||null,
+    invio_lab_data: g('invio_lab_data')||null,
+    invio_lab_ora: g('invio_lab_data') ? (g('invio_lab_ora')||null) : null
   };
   // extra specifici
   const comp = document.getElementById(prefix+'_composizione'); if(comp) dp.composizione = comp.value.trim()||null;
@@ -12837,11 +12876,11 @@ function extraFieldsSopralluogoHtml(prefix, dx, cantiere){
     <div class="form-group" style="margin-top:12px"><label class="form-label">Accertamenti e controlli eseguiti</label>
       ${hintPdf('Ha eseguito i seguenti accertamenti e controlli:')}
       <div class="form-hint">Cosa hai controllato (parte d'opera, elemento, tavola di riferimento) e cosa hai riscontrato. Una voce per riga.</div>
-      <textarea class="form-control" id="${prefix}_accertamenti" rows="4" placeholder="Es.&#10;- verificata la posa delle armature del solaio del 1° piano, campata C3, conforme alla tav. S-05;&#10;- controllati DDT e attestato di qualificazione delle barre B450C in cantiere;&#10;- verificato l'avanzamento delle lavorazioni rispetto al cronoprogramma.">${esc(dx.accertamenti||'')}</textarea></div>
+      <textarea class="form-control" id="${prefix}_accertamenti" rows="7" placeholder="Es.&#10;- verificata la posa delle armature del solaio del 1° piano, campata C3, conforme alla tav. S-05;&#10;- controllati DDT e attestato di qualificazione delle barre B450C in cantiere;&#10;- verificato l'avanzamento delle lavorazioni rispetto al cronoprogramma.">${esc(dx.accertamenti||'')}</textarea></div>
     <div class="form-group" style="margin-top:12px"><label class="form-label">Istruzioni e/o disposizioni impartite</label>
       ${hintPdf('Ha fornito le seguenti istruzioni e/o impartito le seguenti disposizioni:')}
       <div class="form-hint">Cosa deve fare l'impresa e, se serve, entro quando. Lascia vuoto se non hai dato disposizioni. Per ordini formali usa l'Ordine di Servizio.</div>
-      <textarea class="form-control" id="${prefix}_disposizioni_sopralluogo" rows="4" placeholder="Es.&#10;- completare la legatura delle staffe della trave T3 prima del getto;&#10;- trasmettere alla DL entro 5 giorni le schede tecniche del cassero a perdere;&#10;- allontanare il materiale di risulta dall'area di accesso.">${esc(dx.disposizioni_impartite||'')}</textarea></div>
+      <textarea class="form-control" id="${prefix}_disposizioni_sopralluogo" rows="6" placeholder="Es.&#10;- completare la legatura delle staffe della trave T3 prima del getto;&#10;- trasmettere alla DL entro 5 giorni le schede tecniche del cassero a perdere;&#10;- allontanare il materiale di risulta dall'area di accesso.">${esc(dx.disposizioni_impartite||'')}</textarea></div>
     <div class="form-group" id="${prefix}_rilievi_wrap" style="margin-top:12px;display:${dx.esito==='non_conforme'?'block':'none'}">
       <label class="form-label">Rilievi / non conformit&agrave; riscontrate</label>
       ${hintPdf('Rilievi e non conformità riscontrate:')}
