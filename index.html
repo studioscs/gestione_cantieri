@@ -354,7 +354,7 @@ textarea.form-control{resize:vertical;min-height:80px}
 // ============================================================
 // Versione del file. Serve a verificare che su GitHub sia stato
 // caricato l'aggiornamento e che il browser non stia usando la cache.
-const APP_VERSIONE = '2026.12.07a';
+const APP_VERSIONE = '2026.12.07b';
 
 // ---- Smartphone: le tabelle larghe scorrono di lato dentro un riquadro,
 // cosi' la pagina resta della larghezza dello schermo ----
@@ -12249,12 +12249,13 @@ function prelievoFormHtml(prefix, p, teamDx){
 }
 
 // ---- promemoria a calendario: invio della richiesta prove al laboratorio ----
-// Data proposta: cls, malte e murature dopo la maturazione (28 giorni),
-// gli altri materiali il giorno dopo il prelievo. Si puo' cambiare.
-const PRELIEVO_GG_INVIO_LAB = {calcestruzzo:28, malta:28, muratura:28, frcm:28, crm:28};
+// Data proposta: 7 giorni dopo il prelievo per tutti i tipi di provini
+// (scelta dell'utente). Si puo' cambiare.
+const PRELIEVO_GG_INVIO_LAB_DEFAULT = 7;
+const PRELIEVO_GG_INVIO_LAB = {};
 function prelievoDataInvioLab(tipo, data){
   if(!data) return '';
-  const d = new Date(data+'T12:00:00'); d.setDate(d.getDate() + (PRELIEVO_GG_INVIO_LAB[tipo] ?? 1));
+  const d = new Date(data+'T12:00:00'); d.setDate(d.getDate() + (PRELIEVO_GG_INVIO_LAB[tipo] ?? PRELIEVO_GG_INVIO_LAB_DEFAULT));
   return d.toISOString().slice(0,10);
 }
 function prelievoInvioLabHtml(prefix, tipo, data, dp){
@@ -12262,7 +12263,7 @@ function prelievoInvioLabHtml(prefix, tipo, data, dp){
   const val = dp.invio_lab_data || prelievoDataInvioLab(tipo, data);
   return `<div style="border:1px solid var(--border);border-radius:6px;padding:10px 12px;margin-top:14px;background:var(--surface)">
     <div style="font-size:12px;font-weight:700;color:var(--primary)">📅 Promemoria: invio della richiesta prove al laboratorio</div>
-    <div class="form-hint" style="margin:4px 0 8px">Compare nel calendario delle verifiche (Il mio studio → 📅) per ricordarti di inviare al laboratorio la richiesta di prove come da verbale di prelievo firmato. Proposta: 28 giorni dopo il prelievo per calcestruzzo, malte, murature, FRCM e CRM (maturazione), il giorno dopo per gli altri materiali. Lascia vuota la data se non serve.</div>
+    <div class="form-hint" style="margin:4px 0 8px">Compare nel calendario delle verifiche (Il mio studio → 📅) per ricordarti di inviare al laboratorio la richiesta di prove come da verbale di prelievo firmato. Proposta: 7 giorni dopo il prelievo, per tutti i tipi di provini (puoi cambiarla). Lascia vuota la data se non serve.</div>
     <div class="form-grid">
       <div class="form-group"><label class="form-label">Data dell'invio</label>
         <input class="form-control" type="date" id="${prefix}_invio_lab_data" data-auto="${auto?1:0}" value="${val}" onchange="this.dataset.auto='0'"></div>
