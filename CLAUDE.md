@@ -240,8 +240,8 @@ la raccolta dati in `raccogliDatiExtraVerbale`, il ramo in
   `csl_prossima_verifica_data`, `prossimo_sopralluogo_data` (DL/DO) e
   `data_verifica`/`ora_verifica` dei `cse_*` (solo CSE). Verbali di prelievo: promemoria «Richiesta prove al
   laboratorio» da `dati_prelievo.invio_lab_data`/`invio_lab_ora` (DL/DO; data
-  proposta: +28 gg calcestruzzo/malta/muratura/FRCM/CRM, +1 gg gli altri,
-  `PRELIEVO_GG_INVIO_LAB`, `prelievoInvioLabHtml`; `sql/2026-12-07-calendario-
+  proposta: +7 giorni per tutti i provini (scelta dell'utente),
+  `PRELIEVO_GG_INVIO_LAB_DEFAULT`, `prelievoInvioLabHtml`; `sql/2026-12-07-calendario-
   richiesta-prove.sql`). Un nuovo campo data di
   rimando va aggiunto all'elenco `values` della funzione SQL.
 - Conteggio giorni contrattuali: sospensioni, riprese, proroghe (una proroga
