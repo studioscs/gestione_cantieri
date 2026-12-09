@@ -223,6 +223,16 @@ la raccolta dati in `raccogliDatiExtraVerbale`, il ramo in
   documento (`odsFraseVerifica`) e promemoria nel giornale dei lavori alla data
   della verifica (`odsPromemoriaVerifica` via `annotaGiornale`; in modifica
   solo se la data cambia). ODS generico: `dati_ods.giorni_termine` facoltativo.
+  **Richieste (adempimenti) obbligatorie in ogni ODS**: generico →
+  `dati_ods.adempimenti` (elenco `ods_adempimenti`, anche nella stampa),
+  senza_aumento → `disposizioni` (almeno una), manodopera → i due ordini fissi
+  + `disposizioni_extra`, rimando_variante → le parti ordinate
+  (`adempimentiDaODS(o)`, controllo `odsControllaAdempimenti`). Il verbale
+  `verifica_ods` scelto l'ODS carica l'elenco (`vodsCompilaDaOds`) con, per
+  ogni voce, Eseguita / Parzialmente eseguita / Non eseguita (`vodsRigaHtml`);
+  esito generale proposto (`vodsAggiornaEsito`); non si salva senza tutti gli
+  esiti (`vodsControllaEsiti`). Salvato in `dati_extra.prescrizioni` (righe
+  «testo | completa|parziale|non_eseguita», formato già letto dal PDF).
   **Tutti gli ODS si inviano via PEC firmati digitalmente**: niente riquadri
   per la firma a mano (`apriDocumentoFirmabile` con `firmaDigitale: true` →
   solo ruolo e nome dei firmatari + dicitura di firma digitale, pulsante

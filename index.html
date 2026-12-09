@@ -71,8 +71,10 @@ tbody tr:hover td{background:#F0F4F8}tbody tr:last-child td{border-bottom:none}
 .btn-danger{background:#DC3545;color:white}.btn-danger:hover{background:#b02a37}
 .btn-sm{padding:4px 10px;font-size:12px}.btn-group{display:flex;gap:8px}
 .btn:disabled{opacity:0.5;cursor:not-allowed}
-.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
-.form-grid-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px}
+.form-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+.form-grid-3{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);gap:16px}
+.form-grid>*,.form-grid-3>*{min-width:0}
+select.form-control{max-width:100%}
 .form-group{display:flex;flex-direction:column;gap:4px}
 .form-group.span-2{grid-column:span 2}.form-group.span-3{grid-column:span 3}
 .form-label{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.06em;color:var(--muted)}
@@ -354,7 +356,7 @@ textarea.form-control{resize:vertical;min-height:80px;display:block;width:100%;b
 // ============================================================
 // Versione del file. Serve a verificare che su GitHub sia stato
 // caricato l'aggiornamento e che il browser non stia usando la cache.
-const APP_VERSIONE = '2026.12.07c';
+const APP_VERSIONE = '2026.12.09a';
 
 // ---- Smartphone: le tabelle larghe scorrono di lato dentro un riquadro,
 // cosi' la pagina resta della larghezza dello schermo ----
@@ -5259,6 +5261,7 @@ async function salvaVerbale(prefix){
   const data = g('data').value;
   if(!puoGestireVerbale(tipo)){ alert('Il tuo ruolo non consente di creare questo tipo di verbale.'); return; }
   if(!data){ alert('Data obbligatoria'); return; }
+  if(tipo==='verifica_ods'){ const e = vodsControllaEsiti(prefix); if(e){ alert(e); return; } }
   const datiExtra = raccogliDatiExtraVerbale(prefix, tipo);
   const {error} = await sb.from('verbali').insert({
     cantiere_id: currentCantiere,
@@ -5383,6 +5386,7 @@ async function openModalEditVerbale(id, duplica){
 async function salvaEditVerbale(id){
   const tipo = document.getElementById('ev2_tipo').value;
   if(!puoGestireVerbale(tipo)){ alert('Il tuo ruolo non consente di salvare questo tipo di verbale.'); return; }
+  if(tipo==='verifica_ods'){ const e = vodsControllaEsiti('ev2'); if(e){ alert(e); return; } }
   const datiExtra = raccogliDatiExtraVerbale('ev2', tipo);
   const {error} = await sb.from('verbali').update({
     tipo,
@@ -7473,7 +7477,8 @@ function raccogliDatiODS(){
   const verifica = odsDatiVerifica();
   if(!ODS_TIPI[tipo]?.strutturato){
     const gl = document.getElementById('ods_gg_lib')?.value||'';
-    return {tipo, dx: (verifica || gl) ? {verifica, giorni_termine: gl||null} : null};
+    const adempimenti = odsRaccogliElenco('ods_adempimenti');
+    return {tipo, dx: (verifica || gl || adempimenti.length) ? {verifica, giorni_termine: gl||null, adempimenti} : null};
   }
   const g = id => { const el=document.getElementById(id); return el ? el.value.trim() : ''; };
   const dx = {
@@ -7536,7 +7541,10 @@ function odsFormHtml(o, ctx){
   <div id="ods_box_generico">
     <div class="form-group span-2" style="margin-top:10px"><label class="form-label">Testo dell'ordine *</label>
       <textarea class="form-control" id="ods_corpo" rows="6" placeholder="Si ordina all'impresa di…">${esc(o?.corpo||'')}</textarea></div>
-    <div class="form-group" style="max-width:240px"><label class="form-label">Termine assegnato (giorni)</label>
+    <div style="font-weight:700;color:var(--primary);font-size:13px;margin-top:6px">Richieste all'impresa (adempimenti) *</div>
+    <div class="form-hint">Una voce per ogni cosa che l'impresa deve fare: è l'elenco che si spunta nel verbale di verifica adempimento (eseguita / parzialmente eseguita / non eseguita).</div>
+    ${odsElencoEditorHtml('ods_adempimenti','ods-adem',dx.adempimenti||[''],'Es. ripristinare il parapetto sul lato est del solaio di copertura','Richiesta')}
+    <div class="form-group" style="max-width:240px;margin-top:10px"><label class="form-label">Termine assegnato (giorni)</label>
       <input class="form-control" type="number" min="0" id="ods_gg_lib" value="${esc((o&&o.dati_ods&&o.dati_ods.giorni_termine)||'')}" placeholder="facoltativo" oninput="odsAggiornaDataVerifica()"></div>
   </div>
 
@@ -7566,7 +7574,7 @@ function odsFormHtml(o, ctx){
       <div class="form-hint">Elenco numerato di quanto rilevato in cantiere che motiva l'ordine.</div>
       ${odsElencoEditorHtml('ods_riscontri','ods-riscontro',dx.riscontri||[''],'Es. Durante le operazioni di scavo sono stati rinvenuti due pozzetti non idonei…','Riscontro')}
       <div style="font-weight:700;color:var(--primary);font-size:13px;margin-top:14px">Disposizioni impartite</div>
-      <div class="form-hint">Cosa deve fare l'Impresa. Ogni riga diventa un punto dell'elenco.</div>
+      <div class="form-hint">Cosa deve fare l'Impresa (almeno una). Ogni riga diventa un punto dell'elenco ed è una richiesta da spuntare nel verbale di verifica adempimento.</div>
       ${odsElencoEditorHtml('ods_disposizioni','ods-disp',dx.disposizioni||[''],'Es. provveda a disporre una griglia di raccolta acque continua…','Disposizione')}
     </div>
 
@@ -7675,6 +7683,7 @@ async function salvaODS(){
   const corpo=document.getElementById('ods_corpo')?.value.trim()||'';
   if(!oggetto){alert('Oggetto obbligatorio');return;}
   if(!strutturato && !corpo){alert('Testo dell\'ordine obbligatorio');return;}
+  { const e = odsControllaAdempimenti(); if(e){ alert(e); return; } }
   // costruisci firme dal team
   const {data:teamOds}=await sb.from('cantiere_utenti').select('ruolo,utente_id').eq('cantiere_id',currentCantiere);
   const idsOds=(teamOds||[]).map(t=>t.utente_id);
@@ -8494,6 +8503,7 @@ async function salvaEditODS(id){
   const strutturato = !!ODS_TIPI[tipoOds]?.strutturato;
   const corpo = document.getElementById('ods_corpo')?.value.trim()||'';
   if(!strutturato && !corpo){ alert('Testo dell\'ordine obbligatorio'); return; }
+  { const e = odsControllaAdempimenti(); if(e){ alert(e); return; } }
   const {error} = await sb.from('ods').update({
     numero: document.getElementById('ods_num').value.trim(),
     data: document.getElementById('ods_data').value,
@@ -8809,6 +8819,7 @@ async function stampaODS(id){
     <div><div class="label">Stato</div>${o.stato.toUpperCase()}</div></div>
   <div><div class="label">Oggetto</div><strong style="font-size:14px">${esc(o.oggetto)}</strong></div>
   <div class="body-text">${esc(o.corpo)}</div>
+  ${(o.dati_ods&&o.dati_ods.adempimenti&&o.dati_ods.adempimenti.length)?`<p style="margin:12px 0 4px"><strong>In particolare l'Impresa dovrà:</strong></p><ol style="margin:0 0 10px 20px">${o.dati_ods.adempimenti.map(a=>`<li style="margin-bottom:3px">${esc(a)}</li>`).join('')}</ol>`:''}
   ${(o.dati_ods && o.dati_ods.giorni_termine) ? `<p>L'Impresa dovrà adempiere a quanto sopra entro e non oltre giorni <strong>${esc(o.dati_ods.giorni_termine)}</strong> dal ricevimento del presente Ordine di Servizio.</p>` : ''}
   ${odsFraseVerifica(o.dati_ods)}
   <div style="margin-top:28px">${firme.filter(f=>f.ruolo==='dl'||f.ruolo==='rup').map(f=>`<div style="margin:10px 0"><div class="label">${f.ruolo==='rup'?'Visto il RUP':'Il Direttore dei Lavori'}</div><strong style="text-transform:uppercase">${esc(f.nome)}</strong></div>`).join('')}</div>
@@ -12911,10 +12922,91 @@ function odsSelectOptionsHtml(odsList, selectedId){
 // Testo di quanto ordinato/deciso in un OdS, per la citazione nel verbale
 // di verifica. Per gli OdS strutturati ricostruisce la sostanza della
 // disposizione dai campi compilati; per quelli a testo libero usa il corpo.
+// Elenco delle richieste (adempimenti) di un ODS: è la lista da spuntare nel
+// verbale di verifica adempimento. generico → dati_ods.adempimenti;
+// senza_aumento → disposizioni; manodopera → i due ordini fissi + ulteriori
+// disposizioni; rimando_variante → le parti ordinate.
+function adempimentiDaODS(o){
+  if(!o) return [];
+  const dx = o.dati_ods || {};
+  const pulisci = a => (a||[]).map(x=>String(x||'').trim()).filter(Boolean);
+  if(o.tipo_ods==='senza_aumento') return pulisci(dx.disposizioni);
+  if(o.tipo_ods==='manodopera') return [
+    'adeguare la manodopera e i mezzi d\'opera impiegati in cantiere, in numero idoneo al recupero del ritardo accumulato, entro giorni '+(dx.giorni_manodopera||10)+' dal ricevimento',
+    'trasmettere alla Direzione Lavori il cronoprogramma aggiornato con le azioni di recupero e l\'elenco nominativo del personale impiegato entro giorni '+(dx.giorni_cronoprogramma||10)+' dal ricevimento'
+  ].concat(pulisci(dx.disposizioni_extra||dx.disposizioni));
+  if(o.tipo_ods==='rimando_variante') return testoOrdinatoDaODS(o).split('; ').map(x=>x.replace(/^di /,'')).filter(Boolean);
+  // generico: l'elenco; per gli ODS vecchi senza elenco, il testo dell'ordine come unica voce
+  const el = pulisci(dx.adempimenti);
+  if(el.length) return el;
+  return (o.corpo||'').trim() ? [(o.corpo||'').trim()] : [];
+}
+function odsControllaAdempimenti(){
+  const tipo = document.getElementById('ods_tipo')?.value || 'generico';
+  if(tipo==='generico' && !odsRaccogliElenco('ods_adempimenti').length)
+    return 'Inserisci almeno una richiesta all\'impresa nell\'elenco degli adempimenti: servirà per il verbale di verifica.';
+  if(tipo==='senza_aumento' && !odsRaccogliElenco('ods_disposizioni').length)
+    return 'Inserisci almeno una disposizione impartita all\'impresa: servirà per il verbale di verifica.';
+  return '';
+}
+
+// ---- verbale di verifica adempimento: elenco delle richieste con l'esito ----
+let VODS_N = 0;
+const VODS_ESITI = [['completa','Eseguita'],['parziale','Parzialmente eseguita'],['non_eseguita','Non eseguita']];
+function vodsRigaHtml(prefix, testo, esito){
+  return `<div class="vods-riga" style="border:1px solid var(--border);border-radius:6px;padding:8px;margin-bottom:6px;background:#fff">
+    <div style="display:flex;gap:6px;align-items:flex-start">
+      <textarea class="form-control vods-testo" rows="2" style="flex:1;font-size:12px" placeholder="Richiesta dell'ordine di servizio">${esc(testo||'')}</textarea>
+      <button type="button" class="btn btn-danger btn-sm" style="flex-shrink:0;padding:4px 8px" title="Togli questa voce" onclick="this.closest('.vods-riga').remove();vodsAggiornaEsito('${prefix}')">✕</button>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font-size:12px">
+      ${VODS_ESITI.map(([k,l])=>`<label style="display:flex;align-items:center;gap:4px;cursor:pointer;${k==='completa'?'color:var(--green)':k==='parziale'?'color:#9A6700':'color:var(--red)'};font-weight:600"><input type="radio" class="vods-esito" value="${k}" ${esito===k?'checked':''} onchange="vodsAggiornaEsito('${prefix}')"> ${l}</label>`).join('')}
+    </div></div>`;
+}
+function vodsRigheHtml(prefix, righe){
+  // le radio di ogni riga devono avere un nome proprio
+  return (righe||[]).map(r=>{ const nome = prefix+'_vods_'+(++VODS_N); return vodsRigaHtml(prefix, r.testo, r.esito).replace(/class="vods-esito"/g, `class="vods-esito" name="${nome}"`); }).join('');
+}
+function vodsAggiungiRiga(prefix){
+  const box = document.getElementById(prefix+'_vods_righe'); if(!box) return;
+  box.insertAdjacentHTML('beforeend', vodsRigheHtml(prefix, [{testo:'',esito:''}]));
+}
+function vodsParsePrescrizioni(txt){
+  return String(txt||'').split('\n').map(x=>x.trim()).filter(Boolean).map(r=>{ const p=r.split('|').map(x=>x.trim()); return {testo:p[0]||r, esito:(p[1]||'').toLowerCase()}; });
+}
+function vodsLeggiRighe(prefix){
+  return [...document.querySelectorAll('#'+prefix+'_vods_righe .vods-riga')].map(r=>({
+    testo: (r.querySelector('.vods-testo')?.value||'').trim(),
+    esito: r.querySelector('.vods-esito:checked')?.value||''
+  })).filter(r=>r.testo);
+}
+function vodsPrescrizioniTesto(prefix){
+  return vodsLeggiRighe(prefix).map(r=>r.testo.replace(/\s*\n\s*/g,' ').replace(/\|/g,'/')+(r.esito?' | '+r.esito:'')).join('\n') || null;
+}
+// esito generale proposto dalle singole voci (resta modificabile)
+function vodsAggiornaEsito(prefix){
+  const righe = vodsLeggiRighe(prefix);
+  const sel = document.getElementById(prefix+'_esito_gen');
+  if(!sel || !righe.length || righe.some(r=>!r.esito)) return;
+  sel.value = righe.every(r=>r.esito==='completa') ? 'adempiente'
+    : righe.every(r=>r.esito==='non_eseguita') ? 'inadempiente' : 'parzialmente_adempiente';
+}
+function vodsControllaEsiti(prefix){
+  const righe = vodsLeggiRighe(prefix);
+  if(!document.getElementById(prefix+'_ods_select')?.value && !righe.length) return 'Scegli l\'ordine di servizio da verificare.';
+  if(!righe.length) return 'L\'elenco delle richieste da verificare è vuoto.';
+  const mancano = righe.filter(r=>!r.esito).length;
+  if(mancano) return 'Indica l\'esito (eseguita, parzialmente eseguita, non eseguita) per '+(mancano===1?'la richiesta che ne è priva':'le '+mancano+' richieste che ne sono prive')+'.';
+  return '';
+}
+
 function testoOrdinatoDaODS(o){
   if(!o) return '';
   const cfg = (typeof ODS_TIPI!=='undefined' && ODS_TIPI[o.tipo_ods]) || {strutturato:false};
-  if(!cfg.strutturato) return (o.corpo||'').trim();
+  if(!cfg.strutturato){
+    const el = ((o.dati_ods||{}).adempimenti||[]).map(x=>String(x||'').trim()).filter(Boolean);
+    return (el.length ? el.join('; ') : (o.corpo||'').trim()).replace(/[.;\s]+$/,'');
+  }
   const dx = o.dati_ods || {};
   if(o.tipo_ods==='senza_aumento'){
     return (dx.disposizioni||[]).filter(Boolean).join('; ');
@@ -12949,6 +13041,8 @@ function vodsCompilaDaOds(prefix){
   const testoEl = document.getElementById(prefix+'_ods_testo');
   if(numEl) numEl.value = o.numero||'';
   if(testoEl) testoEl.value = testoOrdinatoDaODS(o);
+  const box = document.getElementById(prefix+'_vods_righe');
+  if(box) box.innerHTML = vodsRigheHtml(prefix, adempimentiDaODS(o).map(t=>({testo:t, esito:''})));
 }
 
 
@@ -12979,9 +13073,10 @@ function extraFieldsVerificaODSHtml(prefix, dx, odsList){
     <div class="form-group" style="margin-top:12px"><label class="form-label">Premesse aggiuntive (una riga per punto elenco)</label>
       <div class="form-hint">Altri richiami a OdS o verbali precedenti, oltre a quello selezionato sopra</div>
       <textarea class="form-control" id="${prefix}_premesse" rows="2">${esc(dx.premesse||'')}</textarea></div>
-    <div class="form-group" style="margin-top:12px"><label class="form-label">Dettaglio prescrizioni verificate</label>
-      <div class="form-hint">Una riga per prescrizione, formato: <code>Descrizione | completa|parziale|non_eseguita</code></div>
-      <textarea class="form-control" id="${prefix}_prescrizioni" rows="4" placeholder="Completamento copertura | non_eseguita&#10;Opere fognarie | parziale">${esc(dx.prescrizioni||'')}</textarea></div>
+    <div class="form-group" style="margin-top:12px"><label class="form-label">Richieste dell'ordine di servizio da verificare *</label>
+      <div class="form-hint">Si caricano da sole scegliendo l'ordine di servizio qui sopra. Per ognuna indica l'esito: l'esito generale si propone di conseguenza.</div>
+      <div id="${prefix}_vods_righe">${vodsRigheHtml(prefix, vodsParsePrescrizioni(dx.prescrizioni))}</div>
+      <button type="button" class="btn btn-secondary btn-sm" style="margin-top:4px;align-self:flex-start" onclick="vodsAggiungiRiga('${prefix}')">+ Aggiungi richiesta</button></div>
     <input type="hidden" id="${prefix}_stato_luoghi_legacy" value="${esc(dx.stato_luoghi||'')}">
     <div class="form-group" style="margin-top:12px"><label class="form-label">Conseguenze dell'inadempimento (se non adempiente)</label>
       <textarea class="form-control" id="${prefix}_conseguenze" rows="3">${esc(dx.conseguenze||'')}</textarea></div>
@@ -14904,7 +14999,7 @@ function raccogliDatiExtraVerbale(prefix, tipo){
       ods_testo_ordinato: document.getElementById(prefix+'_ods_testo')?.value.trim()||null,
       esito_generale: document.getElementById(prefix+'_esito_gen')?.value||null,
       premesse: document.getElementById(prefix+'_premesse')?.value.trim()||null,
-      prescrizioni: document.getElementById(prefix+'_prescrizioni')?.value.trim()||null,
+      prescrizioni: vodsPrescrizioniTesto(prefix),
       // campo dismesso dal form (sostituito dal blocco "stato dei luoghi" opzionale
       // qui sotto): preservato solo se un verbale precedente lo aveva gia' valorizzato.
       stato_luoghi: document.getElementById(prefix+'_stato_luoghi_legacy')?.value.trim()||null,
