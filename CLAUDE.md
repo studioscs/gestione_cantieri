@@ -228,7 +228,11 @@ la raccolta dati in `raccogliDatiExtraVerbale`, il ramo in
   senza_aumento → `disposizioni` (almeno una), manodopera → i due ordini fissi
   + `disposizioni_extra`, rimando_variante → le parti ordinate
   (`adempimentiDaODS(o)`, controllo `odsControllaAdempimenti`). Il verbale
-  `verifica_ods` scelto l'ODS carica l'elenco (`vodsCompilaDaOds`) con, per
+  `verifica_ods`: la scelta dell'ODS sta in cima al modulo, sotto tipo e data
+  (`${prefix}_ods_select_wrap` spostato in `${prefix}_vods_slot` da
+  `toggleVerbaleExtra`); scelto l'ODS si compila l'oggetto «Verbale di verifica
+  adempimento dell'Ordine di Servizio n. … del … — oggetto» (non se scritto a
+  mano) e carica l'elenco (`vodsCompilaDaOds`) con, per
   ogni voce, Eseguita / Parzialmente eseguita / Non eseguita (`vodsRigaHtml`);
   esito generale proposto (`vodsAggiornaEsito`); non si salva senza tutti gli
   esiti (`vodsControllaEsiti`). Salvato in `dati_extra.prescrizioni` (righe

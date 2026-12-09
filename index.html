@@ -356,7 +356,7 @@ textarea.form-control{resize:vertical;min-height:80px;display:block;width:100%;b
 // ============================================================
 // Versione del file. Serve a verificare che su GitHub sia stato
 // caricato l'aggiornamento e che il browser non stia usando la cache.
-const APP_VERSIONE = '2026.12.09a';
+const APP_VERSIONE = '2026.12.09b';
 
 // ---- Smartphone: le tabelle larghe scorrono di lato dentro un riquadro,
 // cosi' la pagina resta della larghezza dello schermo ----
@@ -5207,6 +5207,7 @@ async function openModalNuovoVerbale(tipoIniziale){
         <label class="form-label">Data *</label>
         <input class="form-control" type="date" id="nv2_data" value="${today()}">
       </div>
+      <div class="form-group span-2" id="nv2_vods_slot" style="display:none"></div>
       <div class="form-group">
         <label class="form-label">N. verbale</label>
         <input class="form-control" id="nv2_num" placeholder="Es. 01/2025">
@@ -5337,6 +5338,7 @@ async function openModalEditVerbale(id, duplica){
         <label class="form-label">Data</label>
         <input class="form-control" type="date" id="ev2_data" value="${duplica ? today() : (v.data||'')}">
       </div>
+      <div class="form-group span-2" id="ev2_vods_slot" style="display:none"></div>
       <div class="form-group">
         <label class="form-label">N. verbale</label>
         <input class="form-control" id="ev2_num" value="${duplica ? '' : esc(v.numero||'')}"${duplica && v.numero ? ` placeholder="precedente: ${esc(v.numero)}"` : ''}>
@@ -12791,14 +12793,24 @@ function toggleVerbaleExtra(prefix){
   // Stessa cosa per il sopralluogo periodico.
   const OGGETTI_AUTO = {
     constatazione_stato_luoghi: 'Verbale di constatazione dello stato dei luoghi alla data odierna',
-    sopralluogo_periodico: 'Verbale di sopralluogo periodico'
+    sopralluogo_periodico: 'Verbale di sopralluogo periodico',
+    verifica_ods: VODS_OGGETTO_BASE
   };
   const ogg = document.getElementById(prefix+'_ogg');
   if(ogg){
     const att = ogg.value.trim();
-    if(OGGETTI_AUTO[tipo]){ if(!att || Object.values(OGGETTI_AUTO).includes(att)) ogg.value = OGGETTI_AUTO[tipo]; }
+    const eAuto = v => !v || Object.values(OGGETTI_AUTO).includes(v) || v===ogg.dataset.auto;
+    if(OGGETTI_AUTO[tipo]){ if(eAuto(att) && !(tipo==='verifica_ods' && att && att===ogg.dataset.auto)) ogg.value = OGGETTI_AUTO[tipo]; }
     // cambiando tipo non resta l'oggetto automatico di un altro tipo
-    else if(Object.values(OGGETTI_AUTO).includes(att)) ogg.value = '';
+    else if(att && eAuto(att)) ogg.value = '';
+  }
+  // verifica adempimento OdS: la scelta dell'ordine di servizio sale in cima
+  // al modulo (sotto tipo e data), perche' da lei si compila l'oggetto
+  const slot = document.getElementById(prefix+'_vods_slot');
+  const wrap = document.getElementById(prefix+'_ods_select_wrap');
+  if(slot && wrap){
+    if(tipo==='verifica_ods'){ if(wrap.parentElement!==slot) slot.appendChild(wrap); slot.style.display=''; }
+    else slot.style.display='none';
   }
 }
 
@@ -12952,6 +12964,7 @@ function odsControllaAdempimenti(){
 
 // ---- verbale di verifica adempimento: elenco delle richieste con l'esito ----
 let VODS_N = 0;
+const VODS_OGGETTO_BASE = 'Verbale di verifica adempimento dell\'Ordine di Servizio';
 const VODS_ESITI = [['completa','Eseguita'],['parziale','Parzialmente eseguita'],['non_eseguita','Non eseguita']];
 function vodsRigaHtml(prefix, testo, esito){
   return `<div class="vods-riga" style="border:1px solid var(--border);border-radius:6px;padding:8px;margin-bottom:6px;background:#fff">
@@ -13043,6 +13056,15 @@ function vodsCompilaDaOds(prefix){
   if(testoEl) testoEl.value = testoOrdinatoDaODS(o);
   const box = document.getElementById(prefix+'_vods_righe');
   if(box) box.innerHTML = vodsRigheHtml(prefix, adempimentiDaODS(o).map(t=>({testo:t, esito:''})));
+  // oggetto del verbale: si compila da solo (non si tocca un oggetto scritto a mano)
+  const ogg = document.getElementById(prefix+'_ogg');
+  if(ogg){
+    const att = ogg.value.trim();
+    if(!att || att===ogg.dataset.auto || att.startsWith(VODS_OGGETTO_BASE)){
+      ogg.value = VODS_OGGETTO_BASE+(o.numero?' n. '+o.numero:'')+(o.data?' del '+fmt(o.data):'')+(o.oggetto?' — '+o.oggetto:'');
+      ogg.dataset.auto = ogg.value;
+    }
+  }
 }
 
 
@@ -13050,12 +13072,12 @@ function extraFieldsVerificaODSHtml(prefix, dx, odsList){
   dx = dx || {};
   return `<div id="${prefix}_extra_verifica_ods" style="display:none;border:1px solid var(--border);border-radius:6px;padding:14px;background:var(--surface);margin-top:12px">
     <div style="font-size:12px;font-weight:700;color:var(--primary);margin-bottom:10px">Dettagli verifica adempimento OdS / stato luoghi</div>
-    <div class="form-group span-2">
-      <label class="form-label">Ordine di Servizio da verificare</label>
+    <div class="form-group span-2" id="${prefix}_ods_select_wrap">
+      <label class="form-label">Ordine di Servizio da verificare *</label>
       <select class="form-control" id="${prefix}_ods_select" onchange="vodsCompilaDaOds('${prefix}')">
         ${odsSelectOptionsHtml(odsList, dx.ods_riferimento_id)}
       </select>
-      <div class="form-hint">Selezionandolo, il testo di quanto ordinato viene copiato qui sotto e potrà essere rifinito prima di generare il verbale.</div>
+      <div class="form-hint">Sceglilo per primo: l'oggetto del verbale si compila da solo e qui sotto si caricano il testo dell'ordine e l'elenco delle richieste da verificare.</div>
     </div>
     <div class="form-grid">
       <div class="form-group"><label class="form-label">N. Ordine di Servizio</label>
