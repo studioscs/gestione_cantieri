@@ -257,7 +257,16 @@ la raccolta dati in `raccogliDatiExtraVerbale`, il ramo in
   proposta: +7 giorni per tutti i provini (scelta dell'utente),
   `PRELIEVO_GG_INVIO_LAB_DEFAULT`, `prelievoInvioLabHtml`; `sql/2026-12-07-calendario-
   richiesta-prove.sql`). Un nuovo campo data di
-  rimando va aggiunto all'elenco `values` della funzione SQL.
+  rimando va aggiunto all'elenco `values` della funzione SQL **e** a
+  `IMPEGNI_CAMPI_VERBALE`/`caricaImpegni` in index.html.
+  Il calendario in abbonamento è di sola lettura: le date si spostano in Il
+  mio studio → «🗓️ Prossimi impegni» (`impegniCardHtml`, `caricaImpegni`,
+  `salvaImpegno`: scrive nel campo d'origine — ODS `dati_ods.verifica` con
+  promemoria nel giornale alla nuova data, verbali `dati_extra`, prelievi
+  `dati_prelievo` — dalla settimana scorsa in avanti). Ogni descrizione
+  dell'evento lo ricorda (`sql/2026-12-11-calendario-impegni-modificabili.sql`,
+  che avvolge la query in `select … from (…) x`: le colonne del primo ramo
+  hanno i nomi).
 - Conteggio giorni contrattuali: sospensioni, riprese, proroghe (una proroga
   non sospende i lavori).
 - **Riserve** (menu ⚖️ Riserve, `renderRiserve`): il DL copia il testo delle

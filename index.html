@@ -356,7 +356,7 @@ textarea.form-control{resize:vertical;min-height:80px;display:block;width:100%;b
 // ============================================================
 // Versione del file. Serve a verificare che su GitHub sia stato
 // caricato l'aggiornamento e che il browser non stia usando la cache.
-const APP_VERSIONE = '2026.12.09b';
+const APP_VERSIONE = '2026.12.11a';
 
 // ---- Smartphone: le tabelle larghe scorrono di lato dentro un riquadro,
 // cosi' la pagina resta della larghezza dello schermo ----
@@ -2078,7 +2078,8 @@ async function renderStudio(){
       <button class="btn btn-primary" onclick="salvaStudio()">Salva</button>
     </div>
   </div>
-  ${calendarioCardHtml(calTok)}`;
+  ${calendarioCardHtml(calTok)}
+  ${await impegniCardHtml()}`;
 }
 
 // ============================================================
@@ -2112,6 +2113,99 @@ function calendarioCardHtml(tok){
     <div class="form-hint" style="margin-top:8px">L'indirizzo è personale: chi lo conosce vede le tue verifiche. Se lo hai condiviso per errore, cambialo: il vecchio smette di funzionare e va ricollegato il nuovo.</div>
     <button type="button" class="btn btn-secondary btn-sm" style="margin-top:8px" onclick="attivaCalendario(true)">🔄 Cambia indirizzo</button>`}
   </div>`;
+}
+// ---- Prossimi impegni: le date del calendario delle verifiche, modificabili ----
+// Il calendario in abbonamento (Apple/Google) è di sola lettura: la data si
+// cambia qui e il calendario si aggiorna da solo. Ogni impegno scrive nel
+// campo da cui nasce (stesse fonti di calendario_eventi in SQL).
+const IMPEGNI_CAMPI_VERBALE = [
+  ['prossima_verifica_data','prossima_verifica_ora','Verifica stato dei luoghi'],
+  ['csl_prossima_verifica_data','csl_prossima_verifica_ora','Verifica stato dei luoghi'],
+  ['prossimo_sopralluogo_data','prossimo_sopralluogo_ora','Sopralluogo di verifica'],
+  ['data_verifica','ora_verifica','Verifica interventi correttivi (CSE)']
+];
+let IMPEGNI = [];
+const dataValida = d => /^\d{4}-\d{2}-\d{2}$/.test(String(d||''));
+async function caricaImpegni(){
+  const righe = myCantieri||[];
+  const dlIds = righe.filter(r=>r.ruolo==='dl'||r.ruolo==='do').map(r=>r.cantiere.id);
+  const cseIds = righe.filter(r=>r.ruolo==='cse'||r.anche_cse).map(r=>r.cantiere.id);
+  const tutti = [...new Set(dlIds.concat(cseIds))];
+  const nomeC = id => { const c = getCantiereObj(id); return c ? (c.codice_commessa||c.nome) : ''; };
+  const out = [];
+  if(dlIds.length){
+    const {data:ods} = await sb.from('ods').select('id,cantiere_id,numero,data,oggetto,dati_ods').in('cantiere_id',dlIds);
+    (ods||[]).forEach(o=>{ const v=(o.dati_ods||{}).verifica||{}; if(dataValida(v.data)) out.push({fonte:'ods', id:o.id, cantiere_id:o.cantiere_id, data:v.data, ora:v.ora||'',
+      titolo:'Verifica ODS'+(o.numero?' n. '+o.numero:''), dettaglio:o.oggetto||'', cantiere:nomeC(o.cantiere_id), rec:o}); });
+    const {data:pr} = await sb.from('verbali_prelievo').select('id,cantiere_id,numero,data,tipo_prelievo,dati_prelievo').in('cantiere_id',dlIds);
+    (pr||[]).forEach(p=>{ const d=p.dati_prelievo||{}; if(dataValida(d.invio_lab_data)) out.push({fonte:'prelievo', id:p.id, cantiere_id:p.cantiere_id, data:d.invio_lab_data, ora:d.invio_lab_ora||'',
+      titolo:'Richiesta prove al laboratorio', dettaglio:'Prelievo'+(p.numero?' n. '+p.numero:'')+(p.data?' del '+fmt(p.data):''), cantiere:nomeC(p.cantiere_id)}); });
+  }
+  if(tutti.length){
+    const {data:vb} = await sb.from('verbali').select('id,cantiere_id,tipo,numero,data,oggetto,dati_extra').in('cantiere_id',tutti);
+    (vb||[]).forEach(v=>{
+      const eCse = String(v.tipo||'').startsWith('cse_');
+      if(eCse ? !cseIds.includes(v.cantiere_id) : !dlIds.includes(v.cantiere_id)) return;
+      const dx = v.dati_extra||{};
+      IMPEGNI_CAMPI_VERBALE.forEach(([cd,co,tit])=>{ if(dataValida(dx[cd])) out.push({fonte:'verbale', id:v.id, campo:cd, campoOra:co, cantiere_id:v.cantiere_id, data:dx[cd], ora:dx[co]||'',
+        titolo:tit, dettaglio:'Verbale'+(v.numero?' n. '+v.numero:'')+(v.data?' del '+fmt(v.data):'')+(v.oggetto?' — '+v.oggetto:''), cantiere:nomeC(v.cantiere_id)}); });
+    });
+  }
+  // dalla settimana scorsa in avanti, in ordine di data
+  const da = aggiungiGiorniData(oggiLocale(), -7) || oggiLocale();
+  IMPEGNI = out.filter(x=>x.data>=da).sort((a,b)=>(a.data+(a.ora||'09:00')).localeCompare(b.data+(b.ora||'09:00')));
+  return IMPEGNI;
+}
+async function impegniCardHtml(){
+  const r = myCantieri||[];
+  if(!r.some(x=>x.ruolo==='dl'||x.ruolo==='do'||x.ruolo==='cse'||x.anche_cse)) return '';
+  let lista = [];
+  try{ lista = await caricaImpegni(); }catch(e){ console.error('impegni', e); }
+  const oggi = oggiLocale();
+  return `<div class="card" style="padding:16px;max-width:820px;margin-top:16px" id="impegniCard">
+    <div style="font-size:12px;font-weight:700;color:var(--primary);text-transform:uppercase;letter-spacing:.04em;margin-bottom:8px">🗓️ Prossimi impegni — cambia data e ora</div>
+    <div class="form-hint" style="margin-bottom:10px">Il calendario collegato a Apple o Google è di sola lettura: per spostare un appuntamento cambia qui la data o l'ora e premi <strong>Salva</strong>. Il gestionale aggiorna il documento da cui nasce l'impegno e il calendario si aggiorna da solo al prossimo aggiornamento.</div>
+    ${!lista.length ? `<div style="font-size:13px;color:var(--muted)">Nessun impegno in programma.</div>` : lista.map((x,i)=>`
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-top:1px solid var(--border);padding:8px 0;${x.data<oggi?'opacity:.6':''}">
+        <div style="flex:1 1 260px;min-width:0"><div style="font-weight:700;font-size:13px">${esc(x.titolo)} <span style="color:var(--muted);font-weight:400">— ${esc(x.cantiere)}</span></div>
+          <div style="font-size:11px;color:var(--muted)">${esc(x.dettaglio)}</div></div>
+        <input class="form-control" type="date" id="imp_d_${i}" value="${esc(x.data)}" style="width:150px">
+        <input class="form-control" type="time" id="imp_o_${i}" value="${esc(x.ora)}" style="width:110px" placeholder="09:00">
+        <button class="btn btn-primary btn-sm" onclick="salvaImpegno(${i})">Salva</button>
+        <span id="imp_e_${i}" style="font-size:11px"></span>
+      </div>`).join('')}
+  </div>`;
+}
+async function salvaImpegno(i){
+  const x = IMPEGNI[i]; if(!x) return;
+  const data = document.getElementById('imp_d_'+i)?.value || '';
+  const ora = document.getElementById('imp_o_'+i)?.value || '';
+  const esito = document.getElementById('imp_e_'+i);
+  const scrivi = (t, ok) => { if(esito){ esito.textContent = t; esito.style.color = ok ? 'var(--green)' : 'var(--red)'; } };
+  if(!dataValida(data)){ scrivi('Indica una data', false); return; }
+  let res;
+  if(x.fonte==='ods'){
+    const {data:o} = await sb.from('ods').select('numero,data,oggetto,dati_ods').eq('id',x.id).single();
+    const dx = (o && o.dati_ods) || {};
+    const ver = Object.assign({verbale:true}, dx.verifica||{}, {data, ora: ora||null});
+    res = await sb.from('ods').update({dati_ods: Object.assign({}, dx, {verifica: ver})}).eq('id',x.id).select('id');
+    // come in modifica dell'ODS: nuovo promemoria nel giornale alla nuova data
+    if(!res.error && res.data && res.data.length && data!==x.data && o){
+      const prima = currentCantiere; currentCantiere = x.cantiere_id;
+      try{ await odsPromemoriaVerifica(o.numero, o.data, o.oggetto, ver); } finally { currentCantiere = prima; }
+    }
+  } else if(x.fonte==='verbale'){
+    const {data:v} = await sb.from('verbali').select('dati_extra').eq('id',x.id).single();
+    const dx = Object.assign({}, (v && v.dati_extra) || {}); dx[x.campo] = data; dx[x.campoOra] = ora || null;
+    res = await sb.from('verbali').update({dati_extra: dx}).eq('id',x.id).select('id');
+  } else if(x.fonte==='prelievo'){
+    const {data:p} = await sb.from('verbali_prelievo').select('dati_prelievo').eq('id',x.id).single();
+    const dp = Object.assign({}, (p && p.dati_prelievo) || {}); dp.invio_lab_data = data; dp.invio_lab_ora = ora || null;
+    res = await sb.from('verbali_prelievo').update({dati_prelievo: dp}).eq('id',x.id).select('id');
+  }
+  if(!res || res.error || !res.data || !res.data.length){ scrivi('Non salvato'+(res&&res.error?': '+res.error.message:' (permesso negato)'), false); return; }
+  x.data = data; x.ora = ora;
+  scrivi('✅ Salvato: il calendario si aggiorna al prossimo aggiornamento', true);
 }
 async function attivaCalendario(rigenera){
   if(rigenera && !confirm('Cambiare l\'indirizzo del calendario?\nIl calendario già collegato smetterà di aggiornarsi e andrà ricollegato con il nuovo indirizzo.')) return;
