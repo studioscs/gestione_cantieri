@@ -356,7 +356,7 @@ textarea.form-control{resize:vertical;min-height:80px;display:block;width:100%;b
 // ============================================================
 // Versione del file. Serve a verificare che su GitHub sia stato
 // caricato l'aggiornamento e che il browser non stia usando la cache.
-const APP_VERSIONE = '2026.12.11a';
+const APP_VERSIONE = '2026.12.15a';
 
 // ---- Smartphone: le tabelle larghe scorrono di lato dentro un riquadro,
 // cosi' la pagina resta della larghezza dello schermo ----
@@ -2168,6 +2168,7 @@ async function impegniCardHtml(){
     ${!lista.length ? `<div style="font-size:13px;color:var(--muted)">Nessun impegno in programma.</div>` : lista.map((x,i)=>`
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-top:1px solid var(--border);padding:8px 0;${x.data<oggi?'opacity:.6':''}">
         <div style="flex:1 1 260px;min-width:0"><div style="font-weight:700;font-size:13px">${esc(x.titolo)} <span style="color:var(--muted);font-weight:400">— ${esc(x.cantiere)}</span></div>
+          ${lista.filter(y=>y.cantiere_id===x.cantiere_id && y.data===x.data).length>1 ? `<div style="font-size:11px;color:#856404">🔗 Stesso cantiere e stesso giorno di un altro impegno: nel calendario è un solo appuntamento, all'ora più presto.</div>` : ''}
           <div style="font-size:11px;color:var(--muted)">${esc(x.dettaglio)}</div></div>
         <input class="form-control" type="date" id="imp_d_${i}" value="${esc(x.data)}" style="width:150px">
         <input class="form-control" type="time" id="imp_o_${i}" value="${esc(x.ora)}" style="width:110px" placeholder="09:00">
@@ -5389,7 +5390,10 @@ async function openModalEditVerbale(id, duplica){
   const {data:v} = await sb.from('verbali').select('*').eq('id',id).single();
   if(!v) return;
   if(!puoGestireVerbale(v.tipo)){ alert('Il tuo ruolo non consente di modificare questo verbale.'); return; }
-  const dx = v.dati_extra || {};
+  const dx = Object.assign({}, v.dati_extra || {});
+  // Duplicando non si copia la data della prossima verifica: resterebbe nel
+  // calendario un secondo appuntamento uguale a quello del verbale originale.
+  if(duplica) IMPEGNI_CAMPI_VERBALE.forEach(([cd,co])=>{ delete dx[cd]; delete dx[co]; });
   const team = await getTeamRoster(v.cantiere_id);
   const {data:odsListEdit} = await sb.from('ods').select('*').eq('cantiere_id',v.cantiere_id).order('numero');
   await caricaDitteCSE(v.cantiere_id);

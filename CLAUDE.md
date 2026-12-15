@@ -267,6 +267,12 @@ la raccolta dati in `raccogliDatiExtraVerbale`, il ramo in
   dell'evento lo ricorda (`sql/2026-12-11-calendario-impegni-modificabili.sql`,
   che avvolge la query in `select … from (…) x`: le colonne del primo ramo
   hanno i nomi).
+  **Niente doppioni** (`sql/2026-12-15-calendario-senza-doppioni.sql`, ultima
+  versione della funzione): `group by cantiere, giorno` → gli eventi dello
+  stesso cantiere nello stesso giorno sono UN solo impegno (ora più presto,
+  titoli e testi uniti; ogni ramo porta anche `c.id, c.nome`). «Duplica
+  verbale» non copia le date di `IMPEGNI_CAMPI_VERBALE`; in «Prossimi impegni»
+  gli impegni uniti hanno la nota «🔗».
 - Conteggio giorni contrattuali: sospensioni, riprese, proroghe (una proroga
   non sospende i lavori).
 - **Riserve** (menu ⚖️ Riserve, `renderRiserve`): il DL copia il testo delle
