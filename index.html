@@ -356,7 +356,7 @@ textarea.form-control{resize:vertical;min-height:80px;display:block;width:100%;b
 // ============================================================
 // Versione del file. Serve a verificare che su GitHub sia stato
 // caricato l'aggiornamento e che il browser non stia usando la cache.
-const APP_VERSIONE = '2026.12.15a';
+const APP_VERSIONE = '2026.12.16a';
 
 // ---- Smartphone: le tabelle larghe scorrono di lato dentro un riquadro,
 // cosi' la pagina resta della larghezza dello schermo ----
@@ -2114,7 +2114,27 @@ function calendarioCardHtml(tok){
     <button type="button" class="btn btn-secondary btn-sm" style="margin-top:8px" onclick="attivaCalendario(true)">🔄 Cambia indirizzo</button>`}
   </div>`;
 }
-// ---- Prossimi impegni: le date del calendario delle verifiche, modificabili ----
+// Porta a Il mio studio → «I miei appuntamenti»
+async function vaiAiMieiAppuntamenti(){
+  await showView('studio');
+  setTimeout(()=>document.getElementById('impegniCard')?.scrollIntoView({behavior:'smooth', block:'start'}), 300);
+}
+function vedeAppuntamenti(){
+  return (myCantieri||[]).some(x=>x.ruolo==='dl'||x.ruolo==='do'||x.ruolo==='cse'||x.anche_cse);
+}
+// Riquadro della schermata iniziale: prossimi appuntamenti + dove si spostano
+async function promemoriaAppuntamentiHtml(){
+  if(!vedeAppuntamenti()) return '';
+  let lista = [];
+  try{ lista = (await caricaImpegni()).filter(x=>x.data>=oggiLocale()).slice(0,3); }catch(e){ console.error('appuntamenti', e); }
+  return `<div class="alert alert-info" style="font-size:12px;margin-bottom:16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between">
+    <div style="flex:1 1 280px;min-width:0">🗓️ <strong>I miei appuntamenti</strong>: le verifiche e i sopralluoghi fissati negli ODS, nei verbali e nei prelievi finiscono nel calendario collegato. Per <strong>spostarli</strong> vai in <strong>Il mio studio → I miei appuntamenti</strong>.
+      ${lista.length ? `<div style="margin-top:4px">${lista.map(x=>`• ${fmt(x.data)}${x.ora?' ore '+esc(x.ora):''} — ${esc(x.titolo)} (${esc(x.cantiere)})`).join('<br>')}</div>` : ''}</div>
+    <button class="btn btn-secondary btn-sm" onclick="vaiAiMieiAppuntamenti()">🗓️ Apri i miei appuntamenti</button>
+  </div>`;
+}
+
+// ---- I miei appuntamenti (Prossimi impegni): le date del calendario delle verifiche, modificabili ----
 // Il calendario in abbonamento (Apple/Google) è di sola lettura: la data si
 // cambia qui e il calendario si aggiorna da solo. Ogni impegno scrive nel
 // campo da cui nasce (stesse fonti di calendario_eventi in SQL).
@@ -2134,26 +2154,34 @@ async function caricaImpegni(){
   const nomeC = id => { const c = getCantiereObj(id); return c ? (c.codice_commessa||c.nome) : ''; };
   const out = [];
   if(dlIds.length){
-    const {data:ods} = await sb.from('ods').select('id,cantiere_id,numero,data,oggetto,dati_ods').in('cantiere_id',dlIds);
+    const {data:ods} = await sb.from('ods').select('id,cantiere_id,numero,data,oggetto,dati_ods,created_at').in('cantiere_id',dlIds);
     (ods||[]).forEach(o=>{ const v=(o.dati_ods||{}).verifica||{}; if(dataValida(v.data)) out.push({fonte:'ods', id:o.id, cantiere_id:o.cantiere_id, data:v.data, ora:v.ora||'',
+      catena:String(o.id), ordDoc:(o.data||'')+'|'+(o.created_at||''),
       titolo:'Verifica ODS'+(o.numero?' n. '+o.numero:''), dettaglio:o.oggetto||'', cantiere:nomeC(o.cantiere_id), rec:o}); });
     const {data:pr} = await sb.from('verbali_prelievo').select('id,cantiere_id,numero,data,tipo_prelievo,dati_prelievo').in('cantiere_id',dlIds);
     (pr||[]).forEach(p=>{ const d=p.dati_prelievo||{}; if(dataValida(d.invio_lab_data)) out.push({fonte:'prelievo', id:p.id, cantiere_id:p.cantiere_id, data:d.invio_lab_data, ora:d.invio_lab_ora||'',
       titolo:'Richiesta prove al laboratorio', dettaglio:'Prelievo'+(p.numero?' n. '+p.numero:'')+(p.data?' del '+fmt(p.data):''), cantiere:nomeC(p.cantiere_id)}); });
   }
   if(tutti.length){
-    const {data:vb} = await sb.from('verbali').select('id,cantiere_id,tipo,numero,data,oggetto,dati_extra').in('cantiere_id',tutti);
+    const {data:vb} = await sb.from('verbali').select('id,cantiere_id,tipo,numero,data,oggetto,dati_extra,created_at').in('cantiere_id',tutti);
     (vb||[]).forEach(v=>{
       const eCse = String(v.tipo||'').startsWith('cse_');
       if(eCse ? !cseIds.includes(v.cantiere_id) : !dlIds.includes(v.cantiere_id)) return;
       const dx = v.dati_extra||{};
       IMPEGNI_CAMPI_VERBALE.forEach(([cd,co,tit])=>{ if(dataValida(dx[cd])) out.push({fonte:'verbale', id:v.id, campo:cd, campoOra:co, cantiere_id:v.cantiere_id, data:dx[cd], ora:dx[co]||'',
+        catena:dx.ods_riferimento_id?String(dx.ods_riferimento_id):'', ordDoc:(v.data||'')+'|'+(v.created_at||''),
         titolo:tit, dettaglio:'Verbale'+(v.numero?' n. '+v.numero:'')+(v.data?' del '+fmt(v.data):'')+(v.oggetto?' — '+v.oggetto:''), cantiere:nomeC(v.cantiere_id)}); });
     });
   }
+  // Un solo appuntamento per ogni ODS (come nel calendario, funzione SQL
+  // calendario_eventi): la verifica rimandata con un verbale sostituisce
+  // quella fissata prima; vale l'ultimo documento della catena.
+  const ultimo = {};
+  out.forEach(x=>{ if(x.catena && (!ultimo[x.catena] || x.ordDoc > ultimo[x.catena].ordDoc)) ultimo[x.catena] = x; });
+  const validi = out.filter(x=>!x.catena || ultimo[x.catena]===x);
   // dalla settimana scorsa in avanti, in ordine di data
   const da = aggiungiGiorniData(oggiLocale(), -7) || oggiLocale();
-  IMPEGNI = out.filter(x=>x.data>=da).sort((a,b)=>(a.data+(a.ora||'09:00')).localeCompare(b.data+(b.ora||'09:00')));
+  IMPEGNI = validi.filter(x=>x.data>=da).sort((a,b)=>(a.data+(a.ora||'09:00')).localeCompare(b.data+(b.ora||'09:00')));
   return IMPEGNI;
 }
 async function impegniCardHtml(){
@@ -2163,7 +2191,7 @@ async function impegniCardHtml(){
   try{ lista = await caricaImpegni(); }catch(e){ console.error('impegni', e); }
   const oggi = oggiLocale();
   return `<div class="card" style="padding:16px;max-width:820px;margin-top:16px" id="impegniCard">
-    <div style="font-size:12px;font-weight:700;color:var(--primary);text-transform:uppercase;letter-spacing:.04em;margin-bottom:8px">🗓️ Prossimi impegni — cambia data e ora</div>
+    <div style="font-size:12px;font-weight:700;color:var(--primary);text-transform:uppercase;letter-spacing:.04em;margin-bottom:8px">🗓️ I miei appuntamenti — cambia data e ora</div>
     <div class="form-hint" style="margin-bottom:10px">Il calendario collegato a Apple o Google è di sola lettura: per spostare un appuntamento cambia qui la data o l'ora e premi <strong>Salva</strong>. Il gestionale aggiorna il documento da cui nasce l'impegno e il calendario si aggiorna da solo al prossimo aggiornamento.</div>
     ${!lista.length ? `<div style="font-size:13px;color:var(--muted)">Nessun impegno in programma.</div>` : lista.map((x,i)=>`
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-top:1px solid var(--border);padding:8px 0;${x.data<oggi?'opacity:.6':''}">
@@ -2400,7 +2428,7 @@ async function renderDashboard(){
     <div class="kpi"><div class="kpi-label">Fasi in corso</div><div class="kpi-value">${fasiInCorso}</div><div class="kpi-sub">lavorazioni attive</div></div>
     <div class="kpi"><div class="kpi-label">ODS da evadere</div><div class="kpi-value" style="color:${odsAperti>0?'#856404':'#155724'}">${odsAperti}</div><div class="kpi-sub">ordini aperti</div></div>
     <div class="kpi"><div class="kpi-label">Comunicazioni</div><div class="kpi-value" style="color:${commNonLette>0?'#721C24':'#155724'}">${commNonLette}</div><div class="kpi-sub">non lette</div></div>
-  </div>` + avvisoCopiaHtml();
+  </div>` + avvisoCopiaHtml() + await promemoriaAppuntamentiHtml();
 
   if(!cantieri.length){
     html += `<div class="card"><div class="empty"><div class="empty-icon">🏗️</div><h3>Nessun cantiere assegnato</h3>
@@ -5111,7 +5139,11 @@ async function renderVerbali(soloTipo){
   </div>
   <div class="alert alert-info" style="font-size:12px">
     I verbali registrati sono visibili a tutti i membri del cantiere. Per comunicazioni riservate usa la sezione <strong>Comunicazioni</strong> con visibilità impostata su "Riservata".
-  </div>`;
+  </div>
+  ${vedeAppuntamenti()?`<div class="alert alert-warning" style="font-size:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between">
+    <div style="flex:1 1 280px;min-width:0">🗓️ Le date di nuova verifica o di nuovo sopralluogo scritte nei verbali diventano appuntamenti nel calendario. Per <strong>spostarli</strong> non serve modificare il verbale: vai in <strong>Il mio studio → I miei appuntamenti</strong>. Se una verifica viene rimandata con un nuovo verbale, nel calendario resta solo l'ultimo appuntamento.</div>
+    <button class="btn btn-secondary btn-sm" onclick="vaiAiMieiAppuntamenti()">🗓️ I miei appuntamenti</button>
+  </div>`:''}`;
   }
 
   let q = sb.from('verbali').select('*').eq('cantiere_id',currentCantiere);

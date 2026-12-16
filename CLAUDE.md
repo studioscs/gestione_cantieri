@@ -273,6 +273,15 @@ la raccolta dati in `raccogliDatiExtraVerbale`, il ramo in
   titoli e testi uniti; ogni ramo porta anche `c.id, c.nome`). «Duplica
   verbale» non copia le date di `IMPEGNI_CAMPI_VERBALE`; in «Prossimi impegni»
   gli impegni uniti hanno la nota «🔗».
+  **Un solo appuntamento per ODS** (`sql/2026-12-16-calendario-un-appuntamento-
+  per-ods.sql`, ultima versione): la catena ODS → verbali di verifica
+  (`dati_extra.ods_riferimento_id`) tiene solo l'appuntamento fissato
+  dall'ultimo documento (data del documento, poi `created_at`); stessa regola
+  in `caricaImpegni` (campi `catena`, `ordDoc`). La sezione si chiama ora
+  **«🗓️ I miei appuntamenti»** (card `impegniCard`, anche nel testo degli
+  eventi); `vaiAiMieiAppuntamenti()` ci porta; avvisi in dashboard
+  (`promemoriaAppuntamentiHtml`, prossimi 3) e in Verbali, solo per DL/DO/CSE
+  (`vedeAppuntamenti`).
 - Conteggio giorni contrattuali: sospensioni, riprese, proroghe (una proroga
   non sospende i lavori).
 - **Riserve** (menu ⚖️ Riserve, `renderRiserve`): il DL copia il testo delle
