@@ -356,7 +356,7 @@ textarea.form-control{resize:vertical;min-height:80px;display:block;width:100%;b
 // ============================================================
 // Versione del file. Serve a verificare che su GitHub sia stato
 // caricato l'aggiornamento e che il browser non stia usando la cache.
-const APP_VERSIONE = '2026.12.16a';
+const APP_VERSIONE = '2026.12.17a';
 
 // ---- Smartphone: le tabelle larghe scorrono di lato dentro un riquadro,
 // cosi' la pagina resta della larghezza dello schermo ----
@@ -5190,6 +5190,7 @@ async function renderVerbali(soloTipo){
           ${puoGestireVerbale(v.tipo)?`
           <button class="btn btn-secondary btn-sm" onclick="openModalEditVerbale('${v.id}')">✏️</button>
           <button class="btn btn-secondary btn-sm" title="Duplica: crea un nuovo verbale partendo da questo" onclick="openModalEditVerbale('${v.id}', true)">📋 Duplica</button>`:''}
+          ${v.tipo==='sopralluogo_periodico' && isCSE()?`<button class="btn btn-secondary btn-sm" title="Prepara il verbale periodico di sopralluogo del CSE con la stessa data e le stesse lavorazioni" onclick="apriCSEDaSopralluogoSalvato('${v.id}')">🦺 Verbale CSE</button>`:''}
           ${puoGestireVerbale(v.tipo)?`<button class="btn btn-danger btn-sm" onclick="eliminaVerbale('${v.id}', '${v.tipo}')">🗑️</button>`:''}
         </div>
       </div>
@@ -5413,6 +5414,7 @@ async function salvaVerbale(prefix){
   else if(can('write')) await annotaGiornale(data, `[VERBALE ${(tipoL[tipo]||tipo).toUpperCase()}]${ogg?' — '+ogg:''}`);
   closeModal();
   tornaAiVerbali();
+  return true;
 }
 
 // duplica=true: stesso modulo precompilato con tutti i dati del verbale di
@@ -5513,6 +5515,8 @@ async function openModalEditVerbale(id, duplica){
     </div>`);
   toggleVerbaleExtra('ev2');
   limitaTipiVerbale('ev2');
+  const boxSop = document.getElementById('ev2_extra_sopralluogo_periodico');
+  if(boxSop && !duplica) boxSop.dataset.editId = id;
 }
 
 async function salvaEditVerbale(id){
@@ -5533,6 +5537,7 @@ async function salvaEditVerbale(id){
   if(error){ alert(error.message); return; }
   closeModal();
   tornaAiVerbali();
+  return true;
 }
 
 async function eliminaVerbale(id, tipo){
@@ -8211,7 +8216,9 @@ function pulsantiCSEGiornaleHtml(data){
     <button class="btn btn-secondary btn-sm" title="Verbale di visita in cantiere del CSE (sopralluogo)" onclick="apriVerbaleCSEDaGiornale('cse_visita','${data}')">🦺 Annota</button>
     <button class="btn btn-secondary btn-sm" title="Verbale di riunione di coordinamento del CSE" onclick="apriVerbaleCSEDaGiornale('cse_riunione','${data}')">👥 Riunione</button></div>`;
 }
-async function apriVerbaleCSEDaGiornale(tipo, data){
+// lavDL: lavorazioni prese dal verbale di sopralluogo del DL, usate solo se
+// nel giornale dei lavori di quel giorno non ce ne sono
+async function apriVerbaleCSEDaGiornale(tipo, data, lavDL){
   if(!isCSE()){ alert('Sezione riservata al Coordinatore per la Sicurezza in Esecuzione.'); return; }
   await openModalNuovoVerbale(tipo);
   const d = document.getElementById('nv2_data');
@@ -8222,9 +8229,28 @@ async function apriVerbaleCSEDaGiornale(tipo, data){
     if(f && !f.value.trim()){
       const {data:gg} = await sb.from('giornale_lavori').select('lavorazioni').eq('cantiere_id',currentCantiere).eq('data',data).maybeSingle();
       const lav = gg && gg.lavorazioni && !/^\(Nessuna lavorazione/.test(gg.lavorazioni) ? gg.lavorazioni : '';
-      if(lav) f.value = lav;
+      const daDL = String(lavDL||'').replace(/^\s*Lavorazioni in corso:\s*/i,'').trim();
+      if(lav) f.value = lav; else if(daDL) f.value = daDL;
     }
   }
+}
+const CSE_OGGETTO_SOPRALLUOGO = 'Verbale periodico di sopralluogo CSE';
+// Dal verbale di sopralluogo periodico del DL: salva e apre quello del CSE
+async function salvaEApriVerbaleCSE(prefix){
+  const g = id => document.getElementById(prefix+'_'+id);
+  const data = g('data') ? g('data').value : '';
+  const lavDL = g('accertamenti') ? g('accertamenti').value : '';
+  const box = g('extra_sopralluogo_periodico');
+  const editId = box && box.dataset.editId;
+  const ok = editId ? await salvaEditVerbale(editId) : await salvaVerbale(prefix);
+  if(!ok) return;
+  await apriVerbaleCSEDaGiornale('cse_visita', data || today(), lavDL);
+}
+// Dall'elenco dei verbali, per un sopralluogo periodico già salvato
+async function apriCSEDaSopralluogoSalvato(id){
+  const {data:v} = await sb.from('verbali').select('data,dati_extra').eq('id',id).single();
+  if(!v) return;
+  await apriVerbaleCSEDaGiornale('cse_visita', v.data, (v.dati_extra||{}).accertamenti||'');
 }
 // annotazione del CSE nel giornale (campo note_cse, non le osservazioni del DL)
 async function annotaGiornaleCSE(data, testo){
@@ -12924,6 +12950,7 @@ function toggleVerbaleExtra(prefix){
   const OGGETTI_AUTO = {
     constatazione_stato_luoghi: 'Verbale di constatazione dello stato dei luoghi alla data odierna',
     sopralluogo_periodico: 'Verbale di sopralluogo periodico',
+    cse_visita: CSE_OGGETTO_SOPRALLUOGO,
     verifica_ods: VODS_OGGETTO_BASE
   };
   const ogg = document.getElementById(prefix+'_ogg');
@@ -13041,6 +13068,10 @@ function extraFieldsSopralluogoHtml(prefix, dx, cantiere){
       ${hintPdf('Rilievi e non conformità riscontrate:')}
       <div class="form-hint">Descrivi le difformità rispetto a progetto o capitolato e come e quando vanno sanate.</div>
       <textarea class="form-control" id="${prefix}_rilievi" rows="3" placeholder="Es. Copriferro inferiore ai 3 cm previsti sulle travi del 1° piano (lato nord): l'impresa dovrà ripristinarlo prima del getto, previa verifica della DL.">${esc(dx.rilievi||'')}</textarea></div>
+    ${isCSE()?`<div class="alert alert-warning" style="font-size:12px;margin-top:14px;display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+      <div style="flex:1;min-width:200px">🦺 <strong>Sei anche CSE?</strong> Con lo stesso sopralluogo puoi fare subito il <strong>verbale periodico di sopralluogo del CSE</strong>: questo verbale viene salvato e si apre quello della sicurezza con la stessa data, l'oggetto già scritto e le lavorazioni del giornale dei lavori (o, se mancano, gli accertamenti scritti qui sopra).</div>
+      <button type="button" class="btn btn-primary btn-sm" onclick="salvaEApriVerbaleCSE('${prefix}')">💾 Salva e fai anche il verbale CSE</button>
+    </div>`:''}
   </div>`;
 }
 

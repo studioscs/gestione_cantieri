@@ -97,6 +97,14 @@ la raccolta dati in `raccogliDatiExtraVerbale`, il ramo in
   Sopralluogo» (`pulsanteSopralluogoGiornaleHtml`, `apriSopralluogoDaGiornale`)
   apre il verbale con la data del giorno e propone negli accertamenti le
   lavorazioni registrate quel giorno.
+- Sopralluogo periodico DL → verbale periodico di sopralluogo del CSE (solo
+  `isCSE()`): nel modulo «💾 Salva e fai anche il verbale CSE»
+  (`salvaEApriVerbaleCSE(prefix)`, in modifica usa `dataset.editId` del box)
+  e nell'elenco «🦺 Verbale CSE» (`apriCSEDaSopralluogoSalvato`). Apre
+  `cse_visita` con la stessa data, oggetto automatico
+  `CSE_OGGETTO_SOPRALLUOGO` («Verbale periodico di sopralluogo CSE», anche in
+  `OGGETTI_AUTO`) e fasi = lavorazioni del giornale di quel giorno, altrimenti
+  gli accertamenti del verbale DL (`apriVerbaleCSEDaGiornale(tipo,data,lavDL)`).
 - Constatazione: apertura automatica (data in lettere, ora, presenti) +
   "Si constata che" / "Si dispone che".
 - Duplica verbale: `openModalEditVerbale(id, true)`.
