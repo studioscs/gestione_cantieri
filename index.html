@@ -356,7 +356,7 @@ textarea.form-control{resize:vertical;min-height:80px;display:block;width:100%;b
 // ============================================================
 // Versione del file. Serve a verificare che su GitHub sia stato
 // caricato l'aggiornamento e che il browser non stia usando la cache.
-const APP_VERSIONE = '2026.12.17a';
+const APP_VERSIONE = '2026.12.18a';
 
 // ---- Smartphone: le tabelle larghe scorrono di lato dentro un riquadro,
 // cosi' la pagina resta della larghezza dello schermo ----
@@ -2576,7 +2576,7 @@ async function renderFasi(){
         <button class="btn btn-secondary btn-sm" onclick="openModalStatoFase('${f.id}')">Aggiorna stato</button>
         <button class="btn btn-secondary btn-sm" onclick="openModalEditFase('${f.id}')">✏️</button>
         <button class="btn btn-secondary btn-sm" onclick="openModalNuovaFase('${f.id}')">+ Subfase</button>
-        <button class="btn btn-danger btn-sm" onclick="eliminaFase('${f.id}','${esc(f.nome)}')">🗑️</button>
+        <button class="btn btn-danger btn-sm" title="Elimina la fase" onclick="eliminaFase('${f.id}')">🗑️</button>
       </div>`:''}</div></div>`;
     if(subs.length){
       html += `<div class="subfase-list">`;
@@ -2587,7 +2587,7 @@ async function renderFasi(){
           ${can('write')?`<div class="btn-group">
             <button class="btn btn-secondary btn-sm" onclick="openModalStatoFase('${s.id}')">Stato</button>
             <button class="btn btn-secondary btn-sm" onclick="openModalEditFase('${s.id}')">✏️</button>
-            <button class="btn btn-danger btn-sm" onclick="eliminaFase('${s.id}','${esc(s.nome)}')">🗑️</button>
+            <button class="btn btn-danger btn-sm" title="Elimina la subfase" onclick="eliminaFase('${s.id}')">🗑️</button>
           </div>`:''}</div></div>`;
       });
       html += `</div>`;
@@ -7516,6 +7516,7 @@ async function openModalEditFase(id){
     </div>
     <div class="form-actions">
       <button class="btn btn-secondary" onclick="closeModal()">Annulla</button>
+      <button class="btn btn-danger" onclick="eliminaFase('${id}')">🗑️ Elimina fase</button>
       <button class="btn btn-primary" onclick="salvaEditFase('${id}')">Salva modifiche</button>
     </div>`);
 }
@@ -7543,12 +7544,32 @@ async function salvaEditFase(id){
 }
 
 // ---- ELIMINA FASE ----
-async function eliminaFase(id, nome){
-  if(!confirm('Eliminare la fase "'+nome+'"?\nSe ha subfasi verranno eliminate anche quelle.')) return;
-  // Elimina prima le subfasi
-  await sb.from('fasi').delete().eq('parent_id',id);
-  const {error} = await sb.from('fasi').delete().eq('id',id);
+// Conferma disegnata nella finestra (niente confirm(): Safari su iPad/iPhone/
+// Mac lo sopprime) e solo l'id nel pulsante (un apostrofo nel nome della
+// fase rompeva il clic).
+async function eliminaFase(id){
+  if(!can('write')){ alert('Il tuo ruolo non consente di eliminare le fasi.'); return; }
+  const {data:f} = await sb.from('fasi').select('id,nome,parent_id').eq('id',id).single();
+  if(!f){ alert('Fase non trovata.'); return; }
+  const {data:subs} = await sb.from('fasi').select('id,nome').eq('parent_id',id);
+  const n = (subs||[]).length;
+  openModal(f.parent_id ? 'Elimina subfase' : 'Elimina fase', `
+    <div class="alert alert-warning" style="font-size:13px">
+      Vuoi eliminare ${f.parent_id?'la subfase':'la fase'} <strong>«${esc(f.nome)}»</strong>?
+      ${n?`<div style="margin-top:6px">${n===1?'Verrà eliminata anche la sua <strong>subfase</strong>':`Verranno eliminate anche le sue <strong>${n} subfasi</strong>`}: ${subs.slice(0,6).map(x=>esc(x.nome)).join(', ')}${n>6?'…':''}.</div>`:''}
+      <div style="margin-top:6px">L'operazione non si può annullare (resta recuperabile solo da una copia di sicurezza).</div>
+    </div>
+    <div class="form-actions">
+      <button class="btn btn-secondary" onclick="closeModal()">Annulla</button>
+      <button class="btn btn-danger" onclick="eseguiEliminaFase('${id}')">🗑️ Sì, elimina</button>
+    </div>`);
+}
+async function eseguiEliminaFase(id){
+  // le subfasi si cancellano da sole (parent_id ... on delete cascade)
+  const {data, error} = await sb.from('fasi').delete().eq('id',id).select('id');
   if(error){ alert('Errore: '+error.message); return; }
+  if(!data || !data.length){ alert('La fase non è stata eliminata: il tuo ruolo in questo cantiere non lo consente.'); return; }
+  closeModal();
   showView('fasi');
 }
 
