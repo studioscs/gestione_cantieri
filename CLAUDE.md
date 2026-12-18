@@ -290,6 +290,11 @@ la raccolta dati in `raccogliDatiExtraVerbale`, il ramo in
   eventi); `vaiAiMieiAppuntamenti()` ci porta; avvisi in dashboard
   (`promemoriaAppuntamentiHtml`, prossimi 3) e in Verbali, solo per DL/DO/CSE
   (`vedeAppuntamenti`).
+- Fasi lavori: eliminazione con `eliminaFase(id)` (solo l'id nel pulsante:
+  un apostrofo nel nome rompeva il clic) → conferma disegnata nella finestra
+  (niente `confirm`) → `eseguiEliminaFase` (`.select('id')`; le subfasi
+  spariscono con `on delete cascade`). Pulsante anche nella finestra di
+  modifica della fase.
 - Conteggio giorni contrattuali: sospensioni, riprese, proroghe (una proroga
   non sospende i lavori).
 - **Riserve** (menu ⚖️ Riserve, `renderRiserve`): il DL copia il testo delle
