@@ -356,7 +356,7 @@ textarea.form-control{resize:vertical;min-height:80px;display:block;width:100%;b
 // ============================================================
 // Versione del file. Serve a verificare che su GitHub sia stato
 // caricato l'aggiornamento e che il browser non stia usando la cache.
-const APP_VERSIONE = '2026.12.18a';
+const APP_VERSIONE = '2026.12.28a';
 
 // ---- Smartphone: le tabelle larghe scorrono di lato dentro un riquadro,
 // cosi' la pagina resta della larghezza dello schermo ----
@@ -2625,6 +2625,9 @@ async function renderGiornale(){
   const ditteMapGiorn = {}; (ditteGiorn||[]).forEach(d=>{ ditteMapGiorn[d.id]=d; });
   if((ditteGiorn||[]).some(dittaESub)) html += boxSubappaltiHtml(controlloSubappalti(c, ditteGiorn, entries||[]), true);
 
+  // Documenti fatti nel giorno (verbali DL/CSE, prelievi, ODS): pulsanti che li aprono
+  const docsGiorno = await documentiGiornoGiornale(currentCantiere);
+
   // Carica fasi — prende prima data assoluta e ultima data assoluta tra tutte le fasi
   const {data:fasiPeriodo} = await sb.from('fasi')
     .select('data_inizio_eff,data_fine_eff,data_inizio_prev,data_fine_prev')
@@ -2709,10 +2712,10 @@ async function renderGiornale(){
     const isFestivo = d.getDay()===0||d.getDay()===6;
 
     // Se modalità compressa e giorno non lavorato → raggruppa i consecutivi
-    if(comprimi && !g){
+    if(comprimi && !g && !docsGiorno[data]){
       // Trova quanti giorni non lavorati consecutivi ci sono
       let j = i;
-      while(j < giorni.length && !entriesMap[giorni[j]]){ j++; }
+      while(j < giorni.length && !entriesMap[giorni[j]] && !docsGiorno[giorni[j]]){ j++; }
       const numGiorni = j - i;
       // giorni[] è ordinato dal più recente al più remoto: gli estremi del blocco
       // sono giorni[i] (più recente) e giorni[j-1] (più remoto). Per l'etichetta
@@ -2774,6 +2777,7 @@ async function renderGiornale(){
           </td>
         </tr>`;
       }
+      html += rigaDocumentiGiornoHtml(docsGiorno[data]);
     } else {
       html += `<tr style="background:${isToday?'#EBF3FB':isFestivo?'#FAFAFA':'white'}" title="${data}">
         <td style="border-left:3px solid var(--border)">
@@ -2784,6 +2788,7 @@ async function renderGiornale(){
         <td></td>
         <td>${giornaleAccess()===true?`<button class="btn btn-primary btn-sm" onclick="openModalNuovaRegistrazioneData('${data}')" title="Aggiungi registrazione">+</button>`:''}${pulsanteSopralluogoGiornaleHtml(data)}${isCSE()?pulsantiCSEGiornaleHtml(data):''}</td>
       </tr>`;
+      html += rigaDocumentiGiornoHtml(docsGiorno[data]);
     }
     i++;
   } // fine while giorni
@@ -2794,6 +2799,61 @@ async function renderGiornale(){
 }
 
 
+
+// ============================================================
+// DOCUMENTI DEL GIORNO — Giornale dei Lavori
+// Sotto ogni giorno i verbali (del DL, del CSE, di collaudo…), i verbali di
+// prelievo e gli ordini di servizio con quella data: un clic apre il
+// documento in sola lettura (stesse finestre dell'elenco «👁️ Visualizza»).
+// ============================================================
+const ETICHETTE_VERBALE = {
+  consegna_lavori:'Consegna lavori', consegna_parziale:'Consegna parziale lavori', sopralluogo:'Sopralluogo', sopralluogo_periodico:'Sopralluogo periodico', verifica_ods:'Verifica adempimento OdS',
+  constatazione:'Constatazione', constatazione_stato_luoghi:'Constatazione stato dei luoghi', riunione:'Riunione di cantiere', fine_lavori:'Fine lavori',
+  certificato_ultimazione:'Certificato di ultimazione lavori', certificato_ultimazione_con_opere:'Certificato di ultimazione con opere da completare',
+  riconsegna_anticipata:'Presa in consegna anticipata', collaudo_statico:'Visita di collaudo statico', certificato_collaudo_statico:'Certificato di collaudo statico',
+  programma_prove_collaudo:'Programma prove di collaudo', relazione_struttura_ultimata:'Relazione a struttura ultimata', altro:'Verbale'
+};
+function etichettaVerbale(tipo){
+  const cse = typeof cseInfo==='function' ? cseInfo(tipo) : null;
+  return cse ? cse.label : (ETICHETTE_VERBALE[tipo] || 'Verbale');
+}
+async function documentiGiornoGiornale(cantiereId){
+  const out = {};
+  const metti = (data, doc) => { if(!data) return; (out[data] = out[data] || []).push(doc); };
+  const [rv, rp, ro] = await Promise.all([
+    sb.from('verbali').select('id,tipo,data,numero,oggetto').eq('cantiere_id',cantiereId),
+    sb.from('verbali_prelievo').select('id,data,numero,tipo_prelievo').eq('cantiere_id',cantiereId),
+    sb.from('ods').select('id,data,numero,oggetto,tipo_ods').eq('cantiere_id',cantiereId)
+  ]);
+  (rv.data||[]).forEach(v=>{
+    const cse = String(v.tipo||'').startsWith('cse_');
+    metti(v.data, {ord: cse?2:1, icona: cse?'🦺':'📋', testo: etichettaVerbale(v.tipo)+(v.numero?' n. '+v.numero:''), titolo: v.oggetto||'',
+      click: `apriVerbaleFirmabile('${v.id}', true)`, cse});
+  });
+  (rp.data||[]).forEach(x=>{
+    const cfg = (typeof PRELIEVO_TIPI!=='undefined' && PRELIEVO_TIPI[x.tipo_prelievo]) || {};
+    metti(x.data, {ord:3, icona: cfg.icon||'🧪', testo: (cfg.label||'Verbale di prelievo')+(x.numero?' n. '+x.numero:''), titolo:'Verbale di prelievo',
+      click: `apriPrelievoFirmabile('${x.id}', true)`});
+  });
+  (ro.data||[]).forEach(o=>{
+    const strutt = typeof ODS_TIPI!=='undefined' && ODS_TIPI[o.tipo_ods] && ODS_TIPI[o.tipo_ods].strutturato;
+    metti(o.data, {ord:0, icona:'📄', testo: 'Ordine di servizio'+(o.numero?' n. '+o.numero:''), titolo: o.oggetto||'',
+      click: strutt ? `apriODSFirmabile('${o.id}', true)` : `stampaODS('${o.id}')`});
+  });
+  Object.values(out).forEach(l=>l.sort((a,b)=>a.ord-b.ord));
+  return out;
+}
+function rigaDocumentiGiornoHtml(docs){
+  if(!docs || !docs.length) return '';
+  // contenitore fermo a sinistra e largo quanto lo schermo: su smartphone la
+  // tabella scorre di lato e i pulsanti non devono finire fuori vista
+  return `<tr style="background:#F7F9FC"><td colspan="8" style="padding:5px 14px 7px;border-left:3px solid #ADB5BD">
+    <div style="position:sticky;left:14px;max-width:calc(100vw - 48px);display:flex;flex-wrap:wrap;align-items:center">
+    <span style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-right:6px">📎 Documenti del giorno</span>
+    ${docs.map(d=>`<button class="btn btn-secondary btn-sm" style="margin:2px 4px 2px 0;${d.cse?'background:#FFF3CD;border-color:#FFC107;color:#5c4700':''}" title="${cseA('Apri: '+d.testo+(d.titolo?' — '+d.titolo:''))}" onclick="${d.click}">${d.icona} ${esc(d.testo)}</button>`).join('')}
+    </div>
+  </td></tr>`;
+}
 
 // ============================================================
 // COPIA GIORNO — Giornale dei Lavori
