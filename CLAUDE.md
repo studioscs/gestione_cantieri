@@ -105,6 +105,11 @@ la raccolta dati in `raccogliDatiExtraVerbale`, il ramo in
   `CSE_OGGETTO_SOPRALLUOGO` («Verbale periodico di sopralluogo CSE», anche in
   `OGGETTI_AUTO`) e fasi = lavorazioni del giornale di quel giorno, altrimenti
   gli accertamenti del verbale DL (`apriVerbaleCSEDaGiornale(tipo,data,lavDL)`).
+- Giornale → «📎 Documenti del giorno»: sotto ogni giorno pulsanti per i
+  verbali (DL, CSE in giallo, collaudo…), i verbali di prelievo e gli ODS con
+  quella data; il clic apre il documento in sola lettura
+  (`documentiGiornoGiornale`, `rigaDocumentiGiornoHtml`). Con «Comprimi» i
+  giorni non lavorati che hanno documenti restano visibili.
 - Constatazione: apertura automatica (data in lettere, ora, presenti) +
   "Si constata che" / "Si dispone che".
 - Duplica verbale: `openModalEditVerbale(id, true)`.
